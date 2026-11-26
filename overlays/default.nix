@@ -22,10 +22,12 @@
       system = final.stdenv.hostPlatform.system;
       config.allowUnfree = true;
     }).extend (ufinal: uprev: {
-      # Local copy with fixed node_modules outputHash
-      # (upstream fix pending: https://github.com/NixOS/nixpkgs/pull/582675)
+      # Vendored copies bumped to the latest upstream releases
+      # (upstream nixpkgs-unstable lags behind). Linux only.
       opencode = uprev.callPackage ../pkgs/opencode/package.nix {};
+      # Vendored copy of nixpkgs omniroute bumped to the latest npm release
+      # (upstream nixpkgs-unstable lags behind).
+      omniroute = uprev.callPackage ../pkgs/omniroute/package.nix {};
     });
   };
 }
-

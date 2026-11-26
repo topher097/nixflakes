@@ -2,7 +2,6 @@
   lib,
   stdenv,
   bun,
-  darwin,
   fetchFromGitHub,
   installShellFiles,
   makeBinaryWrapper,
@@ -10,7 +9,6 @@
   nodejs,
   nix-update-script,
   ripgrep,
-  sysctl,
   versionCheckHook,
   wayland,
   writableTmpDirAsHomeHook,
@@ -77,19 +75,13 @@ let
       # NOTE: Required else we get errors that our fixed-output derivation references store paths
       dontFixup = true;
 
-      outputHash =
-        if stdenv.hostPlatform.isLinux then
-          "sha256-prx9dX7kUvs/E3zopkaPk5LXh3xJAy5sZeum/W8L7cA="
-        else if stdenv.hostPlatform.isDarwin then
-          "sha256-dIveiaiPFGSItwLyeMuPDxTE9gpvvnlTCB/+nG24qCc="
-        else
-          throw "Unsupported platform";
+      outputHash = "sha256-4PJINKZ1f5syNHT3xGezCX78GECIiCgKZG8BXm0Ethw=";
       outputHashMode = "recursive";
     };
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "opencode";
-  version = "2.2.5";
+  version = "2.4.1";
 
   __structuredAttrs = true;
   strictDeps = true;
@@ -98,7 +90,7 @@ stdenv.mkDerivation (finalAttrs: {
     owner = "anomalyco";
     repo = "opencode";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-/a1czcXi12KWPXcESqplNdOZcjEs8gWCMO7w4nQYLkw=";
+    hash = "sha256-0bgTMqKMooQZ2MO8O64uvp/XI0NluBvmxR+wKXMUScI=";
   };
 
   postPatch =
@@ -123,9 +115,6 @@ stdenv.mkDerivation (finalAttrs: {
     makeBinaryWrapper
     nodejs
     writableTmpDirAsHomeHook
-  ]
-  ++ lib.optionals stdenv.hostPlatform.isDarwin [
-    darwin.autoSignDarwinBinariesHook
   ];
 
   env = {
@@ -165,24 +154,19 @@ stdenv.mkDerivation (finalAttrs: {
     wrapArgs=(
       --set OPENCODE_DISABLE_AUTOUPDATE true
       --suffix PATH : ${lib.makeBinPath [ ripgrep ]}
-    )
-    ${lib.optionalString stdenv.hostPlatform.isDarwin ''
-      wrapArgs+=(--prefix PATH : ${lib.makeBinPath [ sysctl ]})
-    ''}
-    ${lib.optionalString stdenv.hostPlatform.isLinux ''
-      wrapArgs+=(--prefix LD_LIBRARY_PATH : ${
+      --prefix LD_LIBRARY_PATH : ${
         lib.makeLibraryPath [
           stdenv.cc.cc
           wayland
         ]
-      })
-    ''}
+      }
+    )
 
     wrapProgram $out/bin/opencode "''${wrapArgs[@]}"
 
     install -Dm644 cli.json $out/share/cli.json
     install -Dm644 config.json $out/share/config.json
-    install -Dm644 ../web/public/theme.json $out/share/theme.json
+    install -Dm644 ../../services/site/public/v1/docs/theme.json $out/share/theme.json
 
     runHook postInstall
   '';
@@ -234,9 +218,7 @@ stdenv.mkDerivation (finalAttrs: {
     ];
     sourceProvenance = with lib.sourceTypes; [ fromSource ];
     platforms = [
-      "aarch64-linux"
       "x86_64-linux"
-      "aarch64-darwin"
     ];
     mainProgram = "opencode";
   };

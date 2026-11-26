@@ -1,39 +1,7 @@
 {
   "$schema": "https://unpkg.com/oh-my-opencode-slim@latest/oh-my-opencode-slim.schema.json",
-  "preset": "opencode-go",
+  "preset": "best",
   "presets": {
-    "openai": {
-      "orchestrator": {
-        "model": "openai/gpt-6.1-sol",
-        "variant": "medium",
-        "skills": [
-          "*"
-        ]
-      },
-      "oracle": {
-        "model": "openai/gpt-6.1-sol",
-        "variant": "high",
-        "skills": [
-          "simplify",
-          "requesting-code-review"
-        ]
-      },
-      "explorer": {
-        "model": "openai/gpt-6-luna",
-        "variant": "low",
-        "skills": []
-      },
-      "designer": {
-        "model": "openai/gpt-6-luna",
-        "variant": "medium",
-        "skills": []
-      },
-      "fixer": {
-        "model": "openai/gpt-6.1-sol",
-        "variant": "low",
-        "skills": []
-      }
-    },
     "opencode-go": {
       "orchestrator": {
         "model": "opencode-go/minimax-m3",
@@ -66,6 +34,290 @@
       },
       "observer": {
         "model": "opencode-go/mimo-v2.5",
+        "skills": []
+      }
+    },
+    "cheap": {
+      "orchestrator": {
+        "model": [
+          "omniroute/auto/cheap",
+          "omniroute/auto/thrifty",
+          {
+            "id": "opencode-go/minimax-m3",
+            "variant": "thinking"
+          }
+        ],
+        "skills": [
+          "*"
+        ]
+      },
+      "oracle": {
+        "model": [
+          "omniroute/auto/thrifty",
+          "omniroute/auto/cheap",
+          {
+            "id": "opencode-go/qwen3.8-max",
+            "variant": "xhigh"
+          }
+        ],
+        "skills": [
+          "simplify",
+          "requesting-code-review"
+        ]
+      },
+      "explorer": {
+        "model": [
+          "omniroute/auto/fast",
+          "omniroute/auto/cheap",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "designer": {
+        "model": [
+          "omniroute/auto/chat",
+          "omniroute/auto/cheap",
+          {
+            "id": "opencode-go/kimi-k2.7-code"
+          }
+        ],
+        "skills": []
+      },
+      "fixer": {
+        "model": [
+          "omniroute/auto/coding:cheap",
+          "omniroute/auto/coding",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "observer": {
+        "model": [
+          "omniroute/auto/chat",
+          "omniroute/auto/cheap",
+          {
+            "id": "opencode-go/mimo-v2.5"
+          }
+        ],
+        "skills": []
+      }
+    },
+    "balanced": {
+      "orchestrator": {
+        "model": [
+          "omniroute/auto/reasoning",
+          "omniroute/auto/best-reasoning",
+          {
+            "id": "opencode-go/minimax-m3",
+            "variant": "thinking"
+          }
+        ],
+        "skills": [
+          "*"
+        ]
+      },
+      "oracle": {
+        "model": [
+          "omniroute/auto/reasoning",
+          "omniroute/auto/best-reasoning",
+          {
+            "id": "opencode-go/qwen3.8-max",
+            "variant": "xhigh"
+          }
+        ],
+        "skills": [
+          "simplify",
+          "requesting-code-review"
+        ]
+      },
+      "explorer": {
+        "model": [
+          "omniroute/auto/fast",
+          "omniroute/auto/best-fast",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "designer": {
+        "model": [
+          "omniroute/auto/chat",
+          "omniroute/auto/best-chat",
+          {
+            "id": "opencode-go/kimi-k2.7-code"
+          }
+        ],
+        "skills": []
+      },
+      "fixer": {
+        "model": [
+          "omniroute/auto/coding",
+          "omniroute/auto/best-coding",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "observer": {
+        "model": [
+          "omniroute/auto/chat",
+          "omniroute/auto/best-chat",
+          {
+            "id": "opencode-go/mimo-v2.5"
+          }
+        ],
+        "skills": []
+      }
+    },
+    "best": {
+      "orchestrator": {
+        "model": [
+          "omniroute/auto/best-reasoning",
+          "omniroute/auto/pro-reasoning",
+          {
+            "id": "opencode-go/minimax-m3",
+            "variant": "thinking"
+          }
+        ],
+        "skills": [
+          "*"
+        ]
+      },
+      "oracle": {
+        "model": [
+          "omniroute/auto/best-reasoning",
+          "omniroute/auto/pro-reasoning",
+          {
+            "id": "opencode-go/qwen3.8-max",
+            "variant": "xhigh"
+          }
+        ],
+        "skills": [
+          "simplify",
+          "requesting-code-review"
+        ]
+      },
+      "explorer": {
+        "model": [
+          "omniroute/auto/best-fast",
+          "omniroute/auto/fast",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "designer": {
+        "model": [
+          "omniroute/auto/best-chat",
+          "omniroute/auto/chat",
+          {
+            "id": "opencode-go/kimi-k2.7-code"
+          }
+        ],
+        "skills": []
+      },
+      "fixer": {
+        "model": [
+          "omniroute/auto/best-coding",
+          "omniroute/auto/coding",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "observer": {
+        "model": [
+          "omniroute/auto/best-chat",
+          "omniroute/auto/chat",
+          {
+            "id": "opencode-go/mimo-v2.5"
+          }
+        ],
+        "skills": []
+      }
+    },
+    "pro": {
+      "orchestrator": {
+        "model": [
+          "omniroute/auto/pro-reasoning",
+          "omniroute/auto/best-reasoning",
+          {
+            "id": "opencode-go/minimax-m3",
+            "variant": "thinking"
+          }
+        ],
+        "skills": [
+          "*"
+        ]
+      },
+      "oracle": {
+        "model": [
+          "omniroute/auto/pro-reasoning",
+          "omniroute/auto/best-reasoning",
+          {
+            "id": "opencode-go/qwen3.8-max",
+            "variant": "xhigh"
+          }
+        ],
+        "skills": [
+          "simplify",
+          "requesting-code-review"
+        ]
+      },
+      "explorer": {
+        "model": [
+          "omniroute/auto/pro-fast",
+          "omniroute/auto/best-fast",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "designer": {
+        "model": [
+          "omniroute/auto/pro-chat",
+          "omniroute/auto/best-chat",
+          {
+            "id": "opencode-go/kimi-k2.7-code"
+          }
+        ],
+        "skills": []
+      },
+      "fixer": {
+        "model": [
+          "omniroute/auto/pro-coding",
+          "omniroute/auto/best-coding",
+          {
+            "id": "opencode-go/deepseek-v4.1-flash",
+            "variant": "high"
+          }
+        ],
+        "skills": []
+      },
+      "observer": {
+        "model": [
+          "omniroute/auto/pro-chat",
+          "omniroute/auto/best-chat",
+          {
+            "id": "opencode-go/mimo-v2.5"
+          }
+        ],
         "skills": []
       }
     }

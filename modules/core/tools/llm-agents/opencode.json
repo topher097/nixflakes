@@ -1,10 +1,766 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    "@mohak34/opencode-notifier@1.1.3",
+    "@mohak34/opencode-notifier@1.2.0",
     "@dietrichgebert/ponytail@5.3.3",
-    "oh-my-opencode-slim@3.0.7"
+    "oh-my-opencode-slim@3.0.8"
   ],
+  "provider": {
+    "omniroute": {
+      "name": "OmniRoute",
+      "npm": "@ai-sdk/openai-compatible",
+      "options": {
+        "baseURL": "http://localhost:20128/v1",
+        "apiKey": "{env:OMNIROUTE_API_KEY}"
+      },
+      "models": {
+        "auto/best-coding": {
+          "name": "auto/best-coding",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/best-reasoning": {
+          "name": "auto/best-reasoning",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/best-fast": {
+          "name": "auto/best-fast",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/best-chat": {
+          "name": "auto/best-chat",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/best-coding-fast": {
+          "name": "auto/best-coding-fast",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/pro-coding": {
+          "name": "auto/pro-coding",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/pro-reasoning": {
+          "name": "auto/pro-reasoning",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/pro-chat": {
+          "name": "auto/pro-chat",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/pro-fast": {
+          "name": "auto/pro-fast",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/coding": {
+          "name": "auto/coding",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/fast": {
+          "name": "auto/fast",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/chat": {
+          "name": "auto/chat",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/cheap": {
+          "name": "auto/cheap",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/offline": {
+          "name": "auto/offline",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/smart": {
+          "name": "auto/smart",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/best-free": {
+          "name": "auto/best-free",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/thrifty": {
+          "name": "auto/thrifty",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/best-chaos": {
+          "name": "auto/best-chaos",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/chaos": {
+          "name": "auto/chaos",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/coding:fast": {
+          "name": "auto/coding:fast",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/coding:cheap": {
+          "name": "auto/coding:cheap",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/coding:free": {
+          "name": "auto/coding:free",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/coding:reliable": {
+          "name": "auto/coding:reliable",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/reasoning": {
+          "name": "auto/reasoning",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/glm": {
+          "name": "auto/glm",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 1000000,
+            "input": 1000000,
+            "output": 131072
+          }
+        },
+        "auto/minimax": {
+          "name": "auto/minimax",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 1048576,
+            "input": 1048576,
+            "output": 512000
+          }
+        },
+        "auto/gemma": {
+          "name": "auto/gemma",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 128000,
+            "output": 8192
+          }
+        },
+        "auto/llama": {
+          "name": "auto/llama",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 128000,
+            "output": 8192
+          }
+        },
+        "auto/gemini": {
+          "name": "auto/gemini",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 1000000,
+            "input": 1000000,
+            "output": 65535
+          }
+        },
+        "auto/kimi": {
+          "name": "auto/kimi",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 131000,
+            "input": 131000,
+            "output": 262144
+          }
+        },
+        "auto/qwen": {
+          "name": "auto/qwen",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 128000,
+            "output": 8192
+          }
+        },
+        "auto/deepseek": {
+          "name": "auto/deepseek",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 128000,
+            "output": 8192
+          }
+        },
+        "auto/gpt": {
+          "name": "auto/gpt",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 872000,
+            "input": 872000,
+            "output": 128000
+          }
+        },
+        "auto": {
+          "name": "auto",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "auto/lkgp": {
+          "name": "auto/lkgp",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": true,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 400000,
+            "output": 8192
+          }
+        },
+        "ddgw/gpt-5.4-mini": {
+          "name": "ddgw/gpt-5.4-mini",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": false,
+          "limit": {
+            "context": 409600,
+            "input": 409600,
+            "output": 131072
+          }
+        },
+        "ddgw/gpt-5.6-luna": {
+          "name": "ddgw/gpt-5.6-luna",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": false,
+          "limit": {
+            "context": 1050000,
+            "input": 1050000,
+            "output": 128000
+          }
+        },
+        "ddgw/claude-haiku-4-5": {
+          "name": "ddgw/claude-haiku-4-5",
+          "attachment": true,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": false,
+          "limit": {
+            "context": 200000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "ddgw/mistral-small-2603": {
+          "name": "ddgw/mistral-small-2603",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": false,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "ddgw/tinfoil/gpt-oss-120b": {
+          "name": "ddgw/tinfoil/gpt-oss-120b",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": false,
+          "limit": {
+            "context": 400000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "ddgw/tinfoil/gemma4-31b": {
+          "name": "ddgw/tinfoil/gemma4-31b",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": false,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/zai-org/glm-5.2": {
+          "name": "cfp/zai-org/glm-5.2",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/moonshotai/kimi-k2.7-code": {
+          "name": "cfp/moonshotai/kimi-k2.7-code",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/moonshotai/kimi-k2.6": {
+          "name": "cfp/moonshotai/kimi-k2.6",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/deepseek-ai/deepseek-v4-pro-0813": {
+          "name": "cfp/deepseek-ai/deepseek-v4-pro-0813",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/deepseek-ai/deepseek-v4-flash-0731": {
+          "name": "cfp/deepseek-ai/deepseek-v4-flash-0731",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/zai-org/glm-4.7-flash": {
+          "name": "cfp/zai-org/glm-4.7-flash",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/openai/gpt-oss-120b": {
+          "name": "cfp/openai/gpt-oss-120b",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/openai/gpt-oss-20b": {
+          "name": "cfp/openai/gpt-oss-20b",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 400000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/meta-llama/llama-3.3-70b-instruct-fp8-fast": {
+          "name": "cfp/meta-llama/llama-3.3-70b-instruct-fp8-fast",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/meta/llama-3.1-8b-instruct-fp8": {
+          "name": "cfp/meta/llama-3.1-8b-instruct-fp8",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/meta/llama-4-scout-17b-16e-instruct": {
+          "name": "cfp/meta/llama-4-scout-17b-16e-instruct",
+          "attachment": false,
+          "reasoning": false,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/nvidia/nemotron-3-120b-a12b": {
+          "name": "cfp/nvidia/nemotron-3-120b-a12b",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/qwen/qwen2.5-coder-32b-instruct": {
+          "name": "cfp/qwen/qwen2.5-coder-32b-instruct",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/qwen/qwen3-30b-a3b-fp8": {
+          "name": "cfp/qwen/qwen3-30b-a3b-fp8",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/qwen/qwq-32b": {
+          "name": "cfp/qwen/qwq-32b",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/deepseek-ai/deepseek-r1-distill-qwen-32b": {
+          "name": "cfp/deepseek-ai/deepseek-r1-distill-qwen-32b",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/google/gemma-4-26b-a4b-it": {
+          "name": "cfp/google/gemma-4-26b-a4b-it",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/mistralai/mistral-small-3.1-24b-instruct": {
+          "name": "cfp/mistralai/mistral-small-3.1-24b-instruct",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/ibm-granite/granite-4.0-h-micro": {
+          "name": "cfp/ibm-granite/granite-4.0-h-micro",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "cfp/aisingapore/gemma-sea-lion-v4-27b-it": {
+          "name": "cfp/aisingapore/gemma-sea-lion-v4-27b-it",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 128000,
+            "input": 0,
+            "output": 0
+          }
+        },
+        "unc/turboderp/Qwen3.8-27B-exl3": {
+          "name": "unc/turboderp/Qwen3.8-27B-exl3",
+          "attachment": false,
+          "reasoning": true,
+          "temperature": false,
+          "tool_call": true,
+          "limit": {
+            "context": 65536,
+            "input": 65536,
+            "output": 0
+          }
+        }
+      }
+    }
+  },
   "lsp": true,
   "skills": [
     "~/.config/opencode/skills-local"
