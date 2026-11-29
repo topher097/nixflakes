@@ -11,7 +11,6 @@
     ./filezilla
     ./brave
     ./torrent
-    ./omniroute
   ];
   
   home-manager.users.${username} = {

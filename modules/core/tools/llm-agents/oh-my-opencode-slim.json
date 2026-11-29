@@ -40,6 +40,7 @@
     "cheap": {
       "orchestrator": {
         "model": [
+          "omniroute/glm-flash",
           "omniroute/auto/cheap",
           "omniroute/auto/thrifty",
           {
@@ -111,6 +112,7 @@
     "balanced": {
       "orchestrator": {
         "model": [
+          "omniroute/glm-flash",
           "omniroute/auto/reasoning",
           "omniroute/auto/best-reasoning",
           {
@@ -182,6 +184,7 @@
     "best": {
       "orchestrator": {
         "model": [
+          "omniroute/glm-flash",
           "omniroute/auto/best-reasoning",
           "omniroute/auto/pro-reasoning",
           {

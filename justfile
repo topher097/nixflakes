@@ -56,6 +56,11 @@ opencode-skill-update:
 opencode-plugin-update:
     bash modules/core/tools/llm-agents/update_latest_pins.sh
 
+# Refresh the OmniRoute model catalog (gateway combos included) in
+# modules/core/tools/llm-agents/opencode.json; rebuild afterwards to roll it out
+opencode-models-update:
+    bash modules/core/tools/llm-agents/update_omniroute_models.sh
+
 # Update the flake inputs and the nix channel
 update:
     sudo nix-channel --update

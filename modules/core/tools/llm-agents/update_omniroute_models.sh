@@ -5,16 +5,21 @@
 # Rebuild the machine afterwards to roll the new model list out.
 #
 # Environment:
-#   OMNIROUTE_BASE_URL  gateway root (default http://localhost:20128)
+#   OMNIROUTE_BASE_URL  gateway root (default http://pgi-desktop.tail8dc3e.ts.net:20128)
 #   OMO_PREFIXES        comma separated id prefixes to keep
 #                       (default auto,ddgw,cfp,unc: routers plus the
 #                       keyless providers; add e.g. opencode-go once that
 #                       provider is connected in the OmniRoute dashboard)
+#   OMNIROUTE_API_KEY   Bearer key, sent only when set (gateway auth is
+#                       enabled since the first catalog was generated)
+#
+# Custom combos are kept automatically: /v1/models lists them under their
+# bare name (no provider prefix), so every slash-free id is kept too.
 set -euo pipefail
 
 config_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 config="$config_dir/opencode.json"
-base_url="${OMNIROUTE_BASE_URL:-http://localhost:20128}"
+base_url="${OMNIROUTE_BASE_URL:-http://pgi-desktop.tail8dc3e.ts.net:20128}"
 prefixes="${OMO_PREFIXES:-auto,ddgw,cfp,unc}"
 
 command -v jq >/dev/null || {
@@ -24,11 +29,17 @@ command -v jq >/dev/null || {
 
 trap 'rm -f "$config.tmp"' EXIT
 
-catalog="$(curl -fsS --max-time 60 "$base_url/v1/models")"
+auth=()
+if [ -n "${OMNIROUTE_API_KEY:-}" ]; then
+  auth=(-H "Authorization: Bearer $OMNIROUTE_API_KEY")
+fi
+
+catalog="$(curl -fsS --max-time 60 "${auth[@]}" "$base_url/v1/models")"
 
 models="$(jq --arg keep "$prefixes" '
   def kept:
     (.id | startswith("auto/"))
+    or (.id | contains("/") | not)
     or ((.id | split("/")[0]) as $p | ($keep | split(",") | index($p)) != null);
   .data
   | map(select(kept))
