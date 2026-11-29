@@ -117,13 +117,19 @@ switches back without a rebuild.
 Limitations of the fallback instance:
 
 - Seeded once per machine, then frozen: topher-laptop's fallback dir
-  (`/var/lib/private/omniroute-fallback`) was seeded on 2026-11-29 from this
+  (`/var/lib/omniroute-fallback`) was seeded on 2026-11-29 from this
   machine's pre-single-source gateway state (`storage.sqlite` + `.env` +
   `oauth/`, uid/gid 240). It carries the API keys, combos (glm-flash
   included) and dashboard password **as of that snapshot** — changes made in
   the gateway afterwards do not propagate; reseed manually (copy the three
   files again) to refresh. Other machines start fresh: seed them from
   pgi-desktop the same way if full offline service is needed.
+  Seed target is `/var/lib/omniroute-fallback`, NOT `/var/lib/private/…`:
+  the unit runs a static `User=` (not DynamicUser), so systemd creates no
+  `/var/lib/private/…` indirection. A seed placed under `private/…` is never
+  seen by the service — it starts on an empty state, generates a fresh
+  `STORAGE_ENCRYPTION_KEY`, and every stored combo (e.g. `glm-flash`)
+  disappears from `/v1` while the seeded DB sits untouched next to it.
 - The service user is a static system user (`omniroute-fallback`, uid/gid
   240) instead of DynamicUser so seeded ownership is deterministic.
 - When the remote comes back mid-session, the local instance keeps serving

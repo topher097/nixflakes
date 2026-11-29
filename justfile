@@ -75,11 +75,18 @@ omniroute-fallback name:
     if [ "$code" != "000" ]; then
         echo "omniroute-fallback: pgi-desktop gateway reachable (HTTP $code)"
         sudo systemctl stop omniroute-fallback >/dev/null 2>&1 || true
-        if [ -f "$target_state" ]; then
-            if [ ! -L "$cfg" ]; then
-                ln -sf "$(cat "$target_state")" "$cfg"
-                echo "omniroute-fallback: opencode.json restored to pgi-desktop"
-            fi
+        if [ -s "$target_state" ]; then
+            saved="$(cat "$target_state")"
+            case "$saved" in
+                /nix/store/*)
+                    if [ -s "$saved" ]; then
+                        ln -sf "$saved" "$cfg"
+                        echo "omniroute-fallback: opencode.json restored to pgi-desktop"
+                    else
+                        echo "omniroute-fallback: WARNING saved target missing; config left as-is" >&2
+                    fi
+                    ;;
+            esac
             rm -f "$target_state"
         fi
         exit 0
@@ -104,14 +111,40 @@ omniroute-fallback name:
         exit 0
     fi
 
-    if [ -L "$cfg" ]; then
-        readlink "$cfg" > "$target_state"
-        variant="$state_dir/opencode.json"
-        jq '.provider.omniroute.options.baseURL = "http://localhost:20128/v1"' "$cfg" > "$variant"
+    # Build the fallback variant from the current home-manager generation,
+    # never from $cfg itself: in fallback mode $cfg IS the variant, and a
+    # single read+write redirect truncates it to empty (that is how the
+    # plugin list was lost once). The variant is regenerated every run, so
+    # an emptied or stale variant self-heals here.
+    gen_dir="$(dirname "$(readlink "$HOME/.config/opencode/AGENTS.md" 2>/dev/null || true)")"
+    store_cfg=""
+    case "$gen_dir" in
+        /nix/store/*) store_cfg="$(readlink -f "$gen_dir/opencode.json" 2>/dev/null || true)" ;;
+    esac
+    if [ -z "$store_cfg" ] || [ ! -s "$store_cfg" ]; then
+        store_cfg="$(cat "$target_state" 2>/dev/null || true)"
+    fi
+    if [ -z "$store_cfg" ] || [ ! -s "$store_cfg" ]; then
+        echo "omniroute-fallback: WARNING no opencode.json source found; config left as-is" >&2
+        exit 0
+    fi
+
+    # Save the store target once; never let the marker hold the variant path.
+    if [ ! -s "$target_state" ] || ! grep -q '^/nix/store/' "$target_state"; then
+        printf '%s\n' "$store_cfg" > "$target_state"
+    fi
+
+    variant="$state_dir/opencode.json"
+    tmp="$variant.tmp"
+    jq '.provider.omniroute.options.baseURL = "http://localhost:20128/v1"' "$store_cfg" > "$tmp"
+    # Guard: only swap a variant that still carries the plugin list.
+    if jq -e '.plugins | length > 0' "$tmp" >/dev/null 2>&1; then
+        mv "$tmp" "$variant"
         ln -sf "$variant" "$cfg"
         echo "omniroute-fallback: opencode.json now points at $local_url"
-    elif [ -f "$target_state" ]; then
-        echo "omniroute-fallback: opencode.json already in fallback mode"
+    else
+        rm -f "$tmp"
+        echo "omniroute-fallback: WARNING rebuilt variant incomplete; config left as-is" >&2
     fi
 
 # Update agent skill flake inputs (installed into ~/.config/opencode/skills by
