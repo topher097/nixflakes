@@ -91,6 +91,44 @@ Before step 4, everything on topher-laptop is untouched: re-enable
 `services.omniroute` there (re-add `./omniroute` to `modules/apps/default.nix`),
 rebuild, and point `opencode.json` back at `http://localhost:20128/v1`.
 
+## Local fallback (per-machine)
+
+Every machine gets the `omniroute` package plus an on-demand
+`omniroute-fallback.service` (localhost-only, port 20128, state at
+`/var/lib/omniroute-fallback`) via `modules/apps/omniroute-fallback`.
+
+The `just omniroute-fallback <host>` recipe runs after every rebuild
+(wired into `switch`, `test`, `wsl-switch`, `wsl-test`):
+
+1. Any HTTP response from `pgi-desktop.tail8dc3e.ts.net:20128` (including
+   401) counts as "remote up" → local fallback is stopped, opencode.json
+   restored if it was swapped.
+2. Connection failure → start `omniroute-fallback.service`, wait for it to
+   answer, then re-target the `~/.config/opencode/opencode.json` **symlink**
+   at a localhost copy (`~/.cache/opencode/omniroute-fallback/opencode.json`).
+   The original store target is saved to `opencode.json.target`.
+3. `pgi-desktop` itself skips the recipe (it is the gateway).
+
+State always converges at the next rebuild: home-manager restores the
+opencode.json symlink during activation, and the recipe re-evaluates after
+it. Re-running the recipe manually (`just omniroute-fallback <host>`)
+switches back without a rebuild.
+
+Limitations of the fallback instance:
+
+- Seeded once per machine, then frozen: topher-laptop's fallback dir
+  (`/var/lib/private/omniroute-fallback`) was seeded on 2026-11-29 from this
+  machine's pre-single-source gateway state (`storage.sqlite` + `.env` +
+  `oauth/`, uid/gid 240). It carries the API keys, combos (glm-flash
+  included) and dashboard password **as of that snapshot** — changes made in
+  the gateway afterwards do not propagate; reseed manually (copy the three
+  files again) to refresh. Other machines start fresh: seed them from
+  pgi-desktop the same way if full offline service is needed.
+- The service user is a static system user (`omniroute-fallback`, uid/gid
+  240) instead of DynamicUser so seeded ownership is deterministic.
+- When the remote comes back mid-session, the local instance keeps serving
+  until the next rebuild or a manual recipe re-run.
+
 ## Performance over the tailnet (measured 2026-11-26)
 
 `tailscale ping pgi-desktop` → direct path, RTT ≈ **128–152 ms** (not same-LAN;

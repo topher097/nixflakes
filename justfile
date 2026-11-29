@@ -19,12 +19,14 @@ weather:
 # NixOS flake test
 test name: opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#{{name}} --show-trace --impure --sudo
+    just omniroute-fallback {{name}}
     hyprctl reload
     bash sh/launch_waybar.sh
 
 # NixOS flake
 switch name: opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#{{name}} --show-trace --impure --sudo
+    just omniroute-fallback {{name}}
     hyprctl reload
     bash sh/launch_waybar.sh
 
@@ -41,10 +43,76 @@ preview-composite $filepath:
 # NixOS flake test when in WSL
 wsl-test: opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#winix --show-trace --impure --sudo
+    just omniroute-fallback winix
 
 # NixOS flake switch when in WSL
 wsl-switch: opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#winix --show-trace --impure --sudo
+    just omniroute-fallback winix
+
+# Check the pgi-desktop OmniRoute gateway; when it is unreachable, start the
+# local omniroute-fallback.service and point opencode.json at it. When the
+# remote answers again, stop the local instance and restore the symlink.
+# A rebuild restores opencode.json on its own (home-manager), so the state
+# always converges at the next switch/test.
+omniroute-fallback name:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    remote="http://pgi-desktop.tail8dc3e.ts.net:20128"
+    local_url="http://localhost:20128"
+    cfg="$HOME/.config/opencode/opencode.json"
+    state_dir="$HOME/.cache/opencode/omniroute-fallback"
+    target_state="$state_dir/opencode.json.target"
+
+    if [ "{{name}}" = "pgi-desktop" ]; then
+        echo "omniroute-fallback: this is the gateway host, nothing to do"
+        exit 0
+    fi
+
+    mkdir -p "$state_dir"
+    code="$(curl -sS -o /dev/null --connect-timeout 4 --max-time 6 -w '%{http_code}' "$remote/healthz" || true)"
+
+    if [ "$code" != "000" ]; then
+        echo "omniroute-fallback: pgi-desktop gateway reachable (HTTP $code)"
+        sudo systemctl stop omniroute-fallback >/dev/null 2>&1 || true
+        if [ -f "$target_state" ]; then
+            if [ ! -L "$cfg" ]; then
+                ln -sf "$(cat "$target_state")" "$cfg"
+                echo "omniroute-fallback: opencode.json restored to pgi-desktop"
+            fi
+            rm -f "$target_state"
+        fi
+        exit 0
+    fi
+
+    echo "omniroute-fallback: pgi-desktop unreachable (HTTP $code), starting local instance"
+    if ! sudo systemctl start omniroute-fallback; then
+        echo "omniroute-fallback: WARNING could not start local instance; opencode.json left as-is" >&2
+        exit 0
+    fi
+
+    up="000"
+    for _ in $(seq 1 15); do
+        up="$(curl -sS -o /dev/null --connect-timeout 2 --max-time 3 -w '%{http_code}' "$local_url/v1/models" || true)"
+        if [ "$up" != "000" ]; then
+            break
+        fi
+        sleep 2
+    done
+    if [ "$up" = "000" ]; then
+        echo "omniroute-fallback: WARNING local instance did not come up; opencode.json left as-is" >&2
+        exit 0
+    fi
+
+    if [ -L "$cfg" ]; then
+        readlink "$cfg" > "$target_state"
+        variant="$state_dir/opencode.json"
+        jq '.provider.omniroute.options.baseURL = "http://localhost:20128/v1"' "$cfg" > "$variant"
+        ln -sf "$variant" "$cfg"
+        echo "omniroute-fallback: opencode.json now points at $local_url"
+    elif [ -f "$target_state" ]; then
+        echo "omniroute-fallback: opencode.json already in fallback mode"
+    fi
 
 # Update agent skill flake inputs (installed into ~/.config/opencode/skills by
 # agent-skills-nix) so every rebuild picks up the latest upstream revision
