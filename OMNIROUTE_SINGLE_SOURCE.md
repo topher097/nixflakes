@@ -109,10 +109,13 @@ The `just omniroute-fallback <host>` recipe runs after every rebuild
    The original store target is saved to `opencode.json.target`.
 3. `pgi-desktop` itself skips the recipe (it is the gateway).
 
-State always converges at the next rebuild: home-manager restores the
-opencode.json symlink during activation, and the recipe re-evaluates after
-it. Re-running the recipe manually (`just omniroute-fallback <host>`)
-switches back without a rebuild.
+State converges at the next rebuild: the `pre-rebuild` recipe (a dependency
+of `switch`/`test`) first relinks opencode.json to the current home-manager
+generation's store path — home-manager refuses to clobber the fallback
+symlink (it points at ~/.cache, not the store), which used to fail the whole
+`home-manager-topher.service` activation — then activation recreates the
+managed symlink, and the recipe re-evaluates after it. Re-running the recipe
+manually (`just omniroute-fallback <host>`) switches back without a rebuild.
 
 Limitations of the fallback instance:
 

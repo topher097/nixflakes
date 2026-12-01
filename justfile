@@ -16,15 +16,39 @@ waybar:
 weather:
     bash modules/hyprland/waybar/scripts/waybar-wttr.sh
 
+# Home Manager refuses to clobber ~/.config/opencode/opencode.json when
+# omniroute-fallback relinked it to a ~/.cache variant (non-store target),
+# which failed the whole rebuild. Drop the relink first; HM recreates the
+# managed symlink during activation, and omniroute-fallback re-evaluates after.
+pre-rebuild:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cfg="$HOME/.config/opencode/opencode.json"
+    if [ -L "$cfg" ]; then
+        case "$(readlink "$cfg")" in
+            /nix/store/*) exit 0 ;;
+            *) ;;
+        esac
+        # Relink to the current HM generation's file (same lookup the
+        # omniroute-fallback recipe uses); HM treats that path as its own,
+        # so activation proceeds. No rebuild between here and activation,
+        # so opencode.json also stays a valid config in the meantime.
+        gen_dir="$(dirname "$(readlink "$HOME/.config/opencode/AGENTS.md" 2>/dev/null || true)")"
+        case "$gen_dir" in
+            /nix/store/*) ln -sf "$gen_dir/opencode.json" "$cfg" ;;
+            *) rm -f "$cfg" ;;
+        esac
+    fi
+
 # NixOS flake test
-test name: opencode-skill-update
+test name: pre-rebuild opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#{{name}} --show-trace --impure --sudo
     just omniroute-fallback {{name}}
     hyprctl reload
     bash sh/launch_waybar.sh
 
 # NixOS flake
-switch name: opencode-skill-update
+switch name: pre-rebuild opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#{{name}} --show-trace --impure --sudo
     just omniroute-fallback {{name}}
     hyprctl reload
@@ -41,12 +65,12 @@ preview-composite $filepath:
     python3 ./modules/core/tools/ranger/preview_composite.py --preview ${filepath}
 
 # NixOS flake test when in WSL
-wsl-test: opencode-skill-update
+wsl-test: pre-rebuild opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#winix --show-trace --impure --sudo
     just omniroute-fallback winix
 
 # NixOS flake switch when in WSL
-wsl-switch: opencode-skill-update
+wsl-switch: pre-rebuild opencode-skill-update
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#winix --show-trace --impure --sudo
     just omniroute-fallback winix
 
@@ -80,8 +104,18 @@ omniroute-fallback name:
             case "$saved" in
                 /nix/store/*)
                     if [ -s "$saved" ]; then
-                        ln -sf "$saved" "$cfg"
-                        echo "omniroute-fallback: opencode.json restored to pgi-desktop"
+                        # pre-rebuild + HM activation may already have
+                        # re-created cfg as a fresh store symlink; relinking
+                        # the saved (older-generation) path would stale it.
+                        case "$(readlink "$cfg" 2>/dev/null || true)" in
+                            /nix/store/*)
+                                echo "omniroute-fallback: opencode.json already on pgi-desktop"
+                                ;;
+                            *)
+                                ln -sf "$saved" "$cfg"
+                                echo "omniroute-fallback: opencode.json restored to pgi-desktop"
+                                ;;
+                        esac
                     else
                         echo "omniroute-fallback: WARNING saved target missing; config left as-is" >&2
                     fi
@@ -129,10 +163,16 @@ omniroute-fallback name:
         exit 0
     fi
 
-    # Save the store target once; never let the marker hold the variant path.
-    if [ ! -s "$target_state" ] || ! grep -q '^/nix/store/' "$target_state"; then
-        printf '%s\n' "$store_cfg" > "$target_state"
-    fi
+    # Marker holds the newest store target seen; never the variant path.
+    cur="$(readlink "$cfg" 2>/dev/null || true)"
+    case "$cur" in
+        /nix/store/*) printf '%s\n' "$cur" > "$target_state" ;;
+        *)
+            if [ ! -s "$target_state" ] || ! grep -q '^/nix/store/' "$target_state"; then
+                printf '%s\n' "$store_cfg" > "$target_state"
+            fi
+            ;;
+    esac
 
     variant="$state_dir/opencode.json"
     tmp="$variant.tmp"
