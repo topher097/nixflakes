@@ -165,11 +165,11 @@
     "caveman": {
       "flake": false,
       "locked": {
-        "lastModified": 1795973449,
-        "narHash": "sha256-2YNoNW8xiLZlR5CpOPGbeXWcUa+RSP54ovk0v1p0jyw=",
+        "lastModified": 1796019543,
+        "narHash": "sha256-Bn//lvscv7BdqvpNE1pg8xJFacYOQjtd7jEKIb63oso=",
         "owner": "JuliusBrussee",
         "repo": "caveman",
-        "rev": "a8c62ab1661162dab985d7a0473a1d0ee122624c",
+        "rev": "41d4d9afb04a62a4ced3285326998b44895493b1",
         "type": "github"
       },
       "original": {

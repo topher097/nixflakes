@@ -37,8 +37,14 @@ we overwrite it next):
 
 ```bash
 # on pgi-desktop
-sudo nixos-rebuild switch --flake /path/to/nixflakes#pgi-desktop
+sudo env NIXPKGS_ALLOW_UNFREE=1 nixos-rebuild switch --impure \
+  --flake ~/nixflakes#pgi-desktop
 ```
+
+`--impure` is needed because `modules/core/power` reads `/sys/class/power_supply`
+at eval; `NIXPKGS_ALLOW_UNFREE=1` because the `tophvim` input pulls the unfree
+`wezterm.nvim` plugin through an inner nixpkgs instance that ignores the host's
+`allowUnfree` config.
 
 **1. Package state on topher-laptop** (source):
 
@@ -65,11 +71,19 @@ Ownership `nobody:nogroup` matches the DynamicUser identity of
 
 **3. Verify from topher-laptop:**
 
+`/v1/models` (and the model-list refresh script) requires the dashboard
+`apiKeySecret` as Bearer; anonymous `/v1/models` returns 401 — that is the
+correct behavior with this DB (it also held on the old local gateway and the
+per-machine fallback seeds). Verify inference instead, which is anonymous:
+
 ```bash
-curl -fsS http://pgi-desktop.tail8dc3e.ts.net:20128/v1/models | jq '.data | length'
+curl -sS -X POST http://pgi-desktop.tail8dc3e.ts.net:20128/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"glm-flash","messages":[{"role":"user","content":"reply with just: ok"}],"max_tokens":5}'
 ```
 
-Should return the same model count as the old local gateway.
+Any non-401 response proves the migrated state, combos and provider routing
+work (a provider-side error such as a 402/balance message still proves routing).
 
 **4. Switch topher-laptop to client mode** (only after step 3 succeeds — the
 local state dir is your rollback until here):

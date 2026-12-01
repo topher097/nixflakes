@@ -187,6 +187,54 @@ omniroute-fallback name:
         echo "omniroute-fallback: WARNING rebuilt variant incomplete; config left as-is" >&2
     fi
 
+# Show which OmniRoute gateway is in play — the pgi-desktop remote over
+# Tailscale or the local omniroute-fallback instance — plus the health of
+# both and the baseURL opencode.json currently targets
+omniroute-info:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    remote="http://pgi-desktop.tail8dc3e.ts.net:20128"
+    local_url="http://localhost:20128"
+    cfg="$HOME/.config/opencode/opencode.json"
+    host="$(hostname -s)"
+
+    if [ -L "$cfg" ]; then
+        cfg_target="$(readlink -f "$cfg")"
+    else
+        cfg_target="$cfg"
+    fi
+    base_url="$(jq -r '.provider.omniroute.options.baseURL // "?"' "$cfg_target" 2>/dev/null || echo "?")"
+
+    if [ "$host" = "pgi-desktop" ]; then
+        code="$(curl -sS -o /dev/null --connect-timeout 4 --max-time 6 -w '%{http_code}' "$local_url/healthz" || true)"
+        echo "omniroute: this is the gateway host"
+        echo "omniroute: gateway $local_url -> HTTP $code ($( [ "$code" != 000 ] && echo UP || echo DOWN ))"
+        echo "omniroute: tailnet clients use $remote"
+        echo "omniroute: dashboard $local_url (login required)"
+        echo "omniroute: state /var/lib/private/omniroute (storage.sqlite + .env)"
+        exit 0
+    fi
+
+    rcode="$(curl -sS -o /dev/null --connect-timeout 4 --max-time 6 -w '%{http_code}' "$remote/healthz" || true)"
+    lstate="$(systemctl is-active omniroute-fallback 2>/dev/null || true)"
+    echo "omniroute: pgi-desktop $remote -> HTTP $rcode ($( [ "$rcode" != 000 ] && echo UP || echo DOWN ))"
+    echo "omniroute: local omniroute-fallback.service -> ${lstate:-unknown}"
+    echo "omniroute: opencode.json baseURL $base_url"
+    case "$base_url" in
+        localhost*)
+            echo "omniroute: opencode targets LOCAL fallback"
+            echo "omniroute: dashboard $local_url (login required)"
+            ;;
+        *pgi-desktop*)
+            echo "omniroute: opencode targets REMOTE pgi-desktop"
+            echo "omniroute: dashboard $remote (login required)"
+            ;;
+        *)
+            echo "omniroute: opencode targets unknown baseURL"
+            echo "omniroute: dashboard $remote (login required)"
+            ;;
+    esac
+
 # Update agent skill flake inputs (installed into ~/.config/opencode/skills by
 # agent-skills-nix) so every rebuild picks up the latest upstream revision
 opencode-skill-update:
