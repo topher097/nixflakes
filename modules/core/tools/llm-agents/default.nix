@@ -41,16 +41,28 @@ in
         subdir = "skills";
       };
 
+      sources.impeccable = {
+        input = "impeccable";
+        subdir = ".agents/skills";
+      };
+
+      sources.emil = {
+        input = "emil-skills";
+        subdir = "skills";
+      };
+
       skills.enable = [
         "caveman"
         "caveman-commit"
         "caveman-help"
         "caveman-review"
         "caveman-compress"
+        "impeccable"
       ];
 
-      # All 53 pstack skills (29 workflow + 24 principle-*).
-      skills.enableAll = [ "pstack" ];
+      # All 53 pstack skills (29 workflow + 24 principle-*) and all 21
+      # emilkowalski skills.
+      skills.enableAll = [ "pstack" "emil" ];
 
       targets.opencode = {
         dest = "/home/${username}/.config/opencode/skills";

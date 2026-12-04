@@ -106,6 +106,19 @@
       flake = false;
     };
 
+    # Impeccable design skill (impeccable.style).
+    # The skill itself ships in the repo at .agents/skills/impeccable.
+    impeccable = {
+      url = "github:pbakaus/impeccable";
+      flake = false;
+    };
+
+    # Emil Kowalski UI/animation skills.
+    emil-skills = {
+      url = "github:emilkowalski/skills";
+      flake = false;
+    };
+
   };
 
   outputs =

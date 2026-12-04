@@ -1,6 +1,36 @@
 {
   "$schema": "https://unpkg.com/oh-my-opencode-slim@latest/oh-my-opencode-slim.schema.json",
   "preset": "best",
+  "agents": {
+    "designer": {
+      "skills": [
+        "impeccable",
+        "emil-design-eng",
+        "animate",
+        "animate-expo",
+        "review-animations",
+        "improve-animations",
+        "find-animation-opportunities",
+        "remove-animations",
+        "choreograph",
+        "animation-performance",
+        "animation-vocabulary",
+        "apple-design",
+        "gestures",
+        "pick-ui-library",
+        "prototype",
+        "mobile-native",
+        "break-ui",
+        "fix-layout-shift",
+        "learn-taste",
+        "ask-emil",
+        "ask-sonner"
+      ],
+      "mcps": [
+        "subframe"
+      ]
+    }
+  },
   "presets": {
     "opencode-go": {
       "orchestrator": {

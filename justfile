@@ -238,7 +238,7 @@ omniroute-info:
 # Update agent skill flake inputs (installed into ~/.config/opencode/skills by
 # agent-skills-nix) so every rebuild picks up the latest upstream revision
 opencode-skill-update:
-    nix flake update caveman pstack
+    nix flake update caveman pstack impeccable emil-skills
 
 # Update the opencode plugin version pins in
 # modules/core/tools/llm-agents/opencode.json to the latest npm releases

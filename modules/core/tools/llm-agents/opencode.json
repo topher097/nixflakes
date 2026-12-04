@@ -794,6 +794,11 @@
         "@playwright/mcp@latest"
       ],
       "enabled": true
+    },
+    "subframe": {
+      "type": "remote",
+      "url": "https://mcp.subframe.com/mcp",
+      "enabled": true
     }
   },
   "lsp": true,
