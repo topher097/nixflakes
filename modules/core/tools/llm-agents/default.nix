@@ -104,6 +104,10 @@ in
       ".config/opencode/oh-my-opencode-slim.json".text = builtins.toJSON opencodeSlimConfig;
       ".config/opencode/AGENTS.md".source = ./AGENTS.md;
       ".config/opencode/oh-my-opencode-slim/orchestrator_append.md".source = ./orchestrator_append.md;
+      # herdr-board skill, vendored from `board skill` at the pinned plugin
+      # rev (see ./herdr-board/SKILL.md footer). skills-local because
+      # agent-skills rsyncs ~/.config/opencode/skills with --delete.
+      ".config/opencode/skills-local/herdr-board/SKILL.md".source = ./herdr-board/SKILL.md;
     };
 
     # opencode.json points "skills" at ~/.config/opencode/skills-local; create it
