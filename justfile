@@ -271,6 +271,11 @@ herdr-release-update:
             sed -i "s#github:nelsonPires5/herdr-board\"#github:nelsonPires5/herdr-board/$new\"#" "$flake"
         fi
         echo "herdr-board: ${old:-<unpinned>} -> $new"
+        # Regenerate the vendored skill doc. Captured from the currently
+        # installed plugin binary, so it may still be the previous rev until
+        # the first rebuild after the bump (the SKILL.md footer names the
+        # source rev; refresh it there too if exactness matters).
+        board skill > modules/core/tools/llm-agents/herdr-board/SKILL.md
     else
         echo "herdr-board: already at $new"
     fi
