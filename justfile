@@ -326,3 +326,6 @@ gc:
     sudo nix-store --optimise
     sudo nix-collect-garbage --delete-old
     sudo devenv gc
+
+herdr-board:
+    herdr plugin action invoke open-board --plugin herdr-board

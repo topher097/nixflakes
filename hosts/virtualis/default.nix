@@ -1,5 +1,10 @@
 {
-  imports = [ ./hardware-configuration.nix ];
+  imports = [
+    ./hardware-configuration.nix
+
+    # rex-rune GUI client (desktop hosts only).
+    ../../modules/apps/rex-rune
+  ];
   #----Host specific config ----
   networking.hostId = "9f81a092";
 

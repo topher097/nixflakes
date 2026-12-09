@@ -144,6 +144,21 @@
       url = "github:anomalyco/opencode/v2.5.0";
     };
 
+    # Rex — terminal multiplexer by Superlogical. Not in nixpkgs; ships an
+    # official flake (nixosModules, homeManagerModules, CLI/server packages).
+    # Tarball flake URL; keep its own pinned nixpkgs (no follows).
+    rex = {
+      url = "tarball+https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+    };
+
+    # rex-rune — unofficial native Linux Rex client (github:shuv1337/rex-rune).
+    # Pinned to the latest release tag; keep its own nixpkgs (no follows):
+    # overriding nixpkgs changes derivation hashes and forces a full source
+    # build needing newer Rust+Zig than nixos-26.05 provides (docs/nix.md).
+    rex-rune = {
+      url = "github:shuv1337/rex-rune/v0.16.5";
+    };
+
   };
 
   outputs =

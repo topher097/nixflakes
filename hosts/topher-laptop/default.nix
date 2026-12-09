@@ -1,6 +1,11 @@
 { config, ... }:
 {
-  imports = [./hardware-configuration.nix];
+  imports = [
+    ./hardware-configuration.nix
+
+    # rex-rune GUI client (desktop hosts only).
+    ../../modules/apps/rex-rune
+  ];
 
   # Pin the UID: topher's stateful uid is 1001 here (/var/lib/nixos/uid-map),
   # but the HM nixos module falls back to 1000 at eval when no uid is set,
