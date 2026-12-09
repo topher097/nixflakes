@@ -41,14 +41,14 @@ pre-rebuild:
     fi
 
 # NixOS flake test
-test name: pre-rebuild opencode-skill-update
+test name: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#{{name}} --show-trace --impure --sudo
     just omniroute-fallback {{name}}
     hyprctl reload
     bash sh/launch_waybar.sh
 
 # NixOS flake
-switch name: pre-rebuild opencode-skill-update
+switch name: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#{{name}} --show-trace --impure --sudo
     just omniroute-fallback {{name}}
     hyprctl reload
@@ -65,12 +65,12 @@ preview-composite $filepath:
     python3 ./modules/core/tools/ranger/preview_composite.py --preview ${filepath}
 
 # NixOS flake test when in WSL
-wsl-test: pre-rebuild opencode-skill-update
+wsl-test: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#winix --show-trace --impure --sudo
     just omniroute-fallback winix
 
 # NixOS flake switch when in WSL
-wsl-switch: pre-rebuild opencode-skill-update
+wsl-switch: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#winix --show-trace --impure --sudo
     just omniroute-fallback winix
 
@@ -245,13 +245,63 @@ opencode-skill-update:
 opencode-plugin-update:
     bash modules/core/tools/llm-agents/update_latest_pins.sh
 
+# Bump the herdr and herdr-board inputs to each repo's latest GitHub
+# release tag, then refresh the lock entries. No-op while tags are
+# unchanged; the rebuild that follows builds the new tag.
+herdr-release-update:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flake=flake.nix
+
+    new="$(curl -fsS https://api.github.com/repos/herdrdev/herdr/releases/latest | jq -r .tag_name)"
+    old="$(grep -oE 'github:herdrdev/herdr/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
+    if [ "$new" != "$old" ]; then
+        sed -i "s#github:herdrdev/herdr/[^\"]*#github:herdrdev/herdr/$new#" "$flake"
+        echo "herdr: $old -> $new"
+    else
+        echo "herdr: already at $new"
+    fi
+
+    new="$(curl -fsS https://api.github.com/repos/nelsonPires5/herdr-board/releases/latest | jq -r .tag_name)"
+    old="$(grep -oE 'github:nelsonPires5/herdr-board/[^"]*' "$flake" | head -n1 | cut -d/ -f3 || true)"
+    if [ "$new" != "$old" ]; then
+        if grep -q 'github:nelsonPires5/herdr-board/' "$flake"; then
+            sed -i "s#github:nelsonPires5/herdr-board/[^\"]*#github:nelsonPires5/herdr-board/$new#" "$flake"
+        else
+            sed -i "s#github:nelsonPires5/herdr-board\"#github:nelsonPires5/herdr-board/$new\"#" "$flake"
+        fi
+        echo "herdr-board: ${old:-<unpinned>} -> $new"
+    else
+        echo "herdr-board: already at $new"
+    fi
+
+    nix flake update herdr herdr-board
+
+# Bump the OpenCode input to the latest upstream release tag (repo:
+# anomalyco/opencode) and refresh its lock entry; rebuild afterwards
+opencode-release-update:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flake=flake.nix
+
+    new="$(curl -fsS https://api.github.com/repos/anomalyco/opencode/releases/latest | jq -r .tag_name)"
+    old="$(grep -oE 'github:anomalyco/opencode/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
+    if [ "$new" != "$old" ]; then
+        sed -i "s#github:anomalyco/opencode/[^\"]*#github:anomalyco/opencode/$new#" "$flake"
+        echo "opencode: $old -> $new"
+    else
+        echo "opencode: already at $new"
+    fi
+
+    nix flake update opencode
+
 # Refresh the OmniRoute model catalog (gateway combos included) in
 # modules/core/tools/llm-agents/opencode.json; rebuild afterwards to roll it out
 opencode-models-update:
     bash modules/core/tools/llm-agents/update_omniroute_models.sh
 
 # Update the flake inputs and the nix channel
-update:
+update: opencode-skill-update opencode-plugin-update opencode-release-update herdr-release-update
     sudo nix-channel --update
     sudo nix flake update
 

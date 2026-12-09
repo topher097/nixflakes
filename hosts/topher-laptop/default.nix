@@ -2,7 +2,14 @@
 {
   imports = [./hardware-configuration.nix];
 
+  # Pin the UID: topher's stateful uid is 1001 here (/var/lib/nixos/uid-map),
+  # but the HM nixos module falls back to 1000 at eval when no uid is set,
+  # so home-manager activation aborts with "UID is 1001, expected 1000".
+  # Explicit uid makes eval agree with the machine.
+  users.users.topher.uid = 1001;
+
   # This laptop's GPU is a GTX 1060 Max-Q (Pascal). The 595+ driver branch
+
   # dropped Pascal support, so `stable` fails to bind ("NVRM: No NVIDIA GPU
   # found") and NVML reports "Driver Not Loaded". Pin the 580 legacy branch.
   hardware.nvidia.package = config.boot.kernelPackages.nvidiaPackages.legacy_580;
