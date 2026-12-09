@@ -7,8 +7,12 @@
 }: let
   cfg = config.custom;
   hasBattery =
-    lib.any (x: lib.strings.hasPrefix "BAT" x)
-    (builtins.attrNames (builtins.readDir "/sys/class/power_supply"));
+    let
+      # pure eval forbids env/path reads; getEnv returns "" there, so gate on it
+      impure = builtins.getEnv "PATH" != "";
+      ps = builtins.tryEval (builtins.attrNames (builtins.readDir "/sys/class/power_supply"));
+    in
+      impure && ps.success && lib.any (x: lib.strings.hasPrefix "BAT" x) ps.value;
 in {
   options.custom = {
     battery.enable = lib.mkOption {
