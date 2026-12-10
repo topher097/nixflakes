@@ -60,6 +60,35 @@ way to start a run from outside; never move a card with an open run.
 - Your own card reports via `board comment "..."` + `board done --outcome ok|fail`
   (no card id; defaults to `$BOARD_CARD_ID`).
 
+## Branch and worktree policy
+
+Research-backed (Claude Code worktrees docs, Graphite stacked-PRs, Anthropic
+multi-agent post; see session 2026-12-10): sharing one worktree across parallel
+lanes is the documented failure mode (index.lock races, checkout clobbers,
+pane-binding errors from stray panes — card 1's `spawn failed: w4:pN not
+found`). herdr-board serializes same-workspace cards anyway, so a shared
+worktree buys nothing but that queueing.
+
+- **One card = one branch.** First commit on a card: `git switch -c
+  <card-branch-slug>`. Commit only to your own card's branch, never another's.
+- **Isolation is the agent's job, not the board's.** `new-workspace` is a herdr
+  pane container, NOT a git worktree — no checkout happens. When a card truly
+  needs its own checkout (it rebuilds against a tree others touch), the agent
+  runs `herdr worktree create --branch <slug>` itself; otherwise one branch in
+  the shared checkout is enough.
+- **Dependent cards: stack, never share.** A card that builds on another's
+  work dispatches only after the parent hits Done, and its branch is based on
+  the parent branch head (inherits unpushed work). Never run dependent cards in
+  parallel waiting on a blocked flag.
+- **Exception — serialized same-diff pairs:** implementer + reviewer or a fix
+  extending another card's diff (card 4 extending card 5) may deliberately
+  share a worktree, because they run serialized by design.
+- **Integration branch merges one at a time.** Card branches merge into
+  `integrate/<topic>` individually, with a build run between merges. Only the
+  integration branch merges to main, after the Review gate.
+- Nix note: eval checks are cheap in any checkout; only rebuild-running cards
+  justify a separate worktree.
+
 ## Gaps
 
 No non-interactive way to set a herdr session at creation beyond `card create
