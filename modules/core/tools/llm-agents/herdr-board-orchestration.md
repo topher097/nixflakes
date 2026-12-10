@@ -15,6 +15,29 @@ Classify each card: `idle` in a manual column → candidate for dispatch;
 via `board card run confirm <ID>`); `failed` → re-dispatch rule below; `done`
 → ignore.
 
+## Poller script
+
+`kanban-poll [--dry-run] [--verbose] [--state-file PATH]` runs one poll cycle
+and automates the mechanical part of the loop above:
+
+- **Auto-finish**: `idle` card, latest run outcome `ok`, and validation evidence
+  (`exit 0` / `validated` / `nix-store -qR`) in a comment → comment
+  `auto-finished: …` and move to `Done` (operator-authorized).
+- **Failures**: first fail → `board card run retry`; second fail → move to
+  `Todo` + `failed twice; needs human` comment. A state file
+  (`~/.local/share/kanban-poll/state.json`) stops it re-retrying the same failed
+  run across cycles. Cards with a `blocked:` comment are never dispatched.
+- **Naming**: renames each card agent to `card-<id>-<state>-<status>` when the
+  agent name drifted from the card's column/run state.
+
+Cards with an open run (`running`/`awaiting`) or already in `Done` are never
+touched; the orchestrator's own session is skipped. `--dry-run` prints what it
+would do and writes nothing.
+
+The kanban agent may call it for periodic polls instead of hand-classifying.
+Judgment calls stay manual: matching a re-reported issue to a card and creating
+new tickets still follow the sections below.
+
 ## Matching a new issue to an existing ticket
 
 1. `board card list --json` and compare title + description scope against the new issue.

@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""One herdr-board poll cycle: auto-finish, retry/escalate, enforce agent names.
+
+Rules: ~/.config/opencode/herdr-board-orchestration.md ("Poll loop",
+"Escalation rules", "Naming convention"). Matching new issues and creating
+tickets stay manual. Inherited $BOARD_CARD_ID/$BOARD_RUN_ID are ignored (not a
+card), and comments run under `env -u BOARD_RUN_ID` so a stale run id cannot
+claim the card.
+
+Usage: kanban-poll [--dry-run] [--verbose] [--state-file PATH]
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+BOARD = os.environ.get("BOARD_BIN", "board")
+HERDR = os.environ.get("HERDR_BIN", "herdr")
+EVIDENCE = re.compile(r"\bexit 0\b|validated|nix-store -qR", re.I)
+BLOCKED = re.compile(r"^\s*blocked\b", re.I)
+RESERVED = ("kanban-orchestrator", "orchestrator-not-a-card")
+DEFAULT_STATE = "~/.local/share/kanban-poll/state.json"
+AUTO_FINISH_MSG = (
+    "auto-finished: idle + ok outcome + validation evidence; "
+    "authorized by operator"
+)
+TWICE_FAILED_MSG = "failed twice; needs human"
+
+
+class HardError(Exception):
+    pass
+
+
+def run(cmd, check=True):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if check and p.returncode != 0:
+        raise HardError(f"{' '.join(cmd)}: {p.stderr.strip() or p.stdout.strip()}")
+    return p
+
+
+def board_json(*args):
+    return json.loads(run([BOARD, *args, "--json"]).stdout)
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+
+
+def expected_name(card, columns, taken):
+    state = slug(columns.get(card["column_id"], "column"))
+    status = slug(card.get("status") or "idle")
+    # 32-char herdr limit; a collision falls back to the slug-only form.
+    for name in (f"card-{card['id']}-{state}-{status}", f"card-{card['id']}-{state}"):
+        if len(name) <= 32 and name not in taken:
+            return name
+    return None
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, state):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def comment(card_id, body, dry):
+    if not dry:
+        run(["env", "-u", "BOARD_RUN_ID", BOARD, "card", "comment", "add", str(card_id), body])
+
+
+def move(card_id, column, dry):
+    if not dry:
+        run([BOARD, "card", "move", str(card_id), column])
+
+
+def main():
+    ap = argparse.ArgumentParser(description="one herdr-board poll cycle")
+    ap.add_argument("--dry-run", action="store_true", help="print actions, mutate nothing")
+    ap.add_argument("--verbose", action="store_true", help="print every card's classification")
+    ap.add_argument("--state-file", default=DEFAULT_STATE)
+    args = ap.parse_args()
+    dry = args.dry_run
+    state_path = os.path.expanduser(args.state_file)
+    state = load_state(state_path)
+    state_dirty = False
+    own_session = os.environ.get("OPENCODE_SESSION_ID", "")
+
+    try:
+        columns = {c["id"]: c["name"] for c in board_json("column", "list")}
+        cards = board_json("card", "list", "--visibility", "all")
+        agents = []
+        p = run([HERDR, "agent", "list"], check=False)
+        if p.returncode == 0:
+            try:
+                agents = json.loads(p.stdout)["result"]["agents"]
+            except (ValueError, KeyError):
+                agents = []
+    except HardError as e:
+        print(f"kanban-poll: {e}", file=sys.stderr)
+        return 1
+
+    actions = skips = 0
+    sessions = {}  # harness session id -> card id (naming fallback)
+
+    def act(kind, card_id, detail):
+        nonlocal actions
+        actions += 1
+        print(f"{kind} card {card_id}: {detail}")
+
+    def skip(card_id, why):
+        nonlocal skips
+        skips += 1
+        if args.verbose:
+            print(f"skip card {card_id}: {why}")
+
+    for card in cards:
+        cid = card["id"]
+        col = slug(columns.get(card["column_id"], ""))
+        status = card.get("status") or "idle"
+        if card.get("archived_at"):
+            skip(cid, f"archived ({col}/{status})")
+            continue
+        try:
+            detail = board_json("card", "show", str(cid))
+        except HardError as e:
+            print(f"kanban-poll: {e}", file=sys.stderr)
+            return 1
+        runs = detail.get("runs") or []
+        comments = [c.get("body") or "" for c in detail.get("comments") or []]
+        latest = max(runs, key=lambda r: r["id"]) if runs else None
+        open_run = any(r.get("ended_at") is None for r in runs)
+        outcome = (latest or {}).get("outcome")
+        if card.get("session_id"):
+            sessions[card["session_id"]] = cid
+        if args.verbose:
+            print(
+                f"card {cid}: state={col} status={status} "
+                f"run={latest['id'] if latest else '-'} outcome={outcome or '-'} "
+                f"comments={len(comments)}"
+            )
+
+        # Orchestrator panes inherit card env; their session is never a card.
+        if own_session and card.get("session_id") == own_session:
+            skip(cid, "own session (orchestrator)")
+            continue
+        if status in ("running", "awaiting") or open_run:
+            skip(cid, "open run")
+            continue
+        if col == "done":
+            skip(cid, "done")
+            continue
+
+        # a) operator-authorized auto-finish: idle + latest ok + validation evidence.
+        if status == "idle" and outcome == "ok" and any(EVIDENCE.search(c) for c in comments):
+            if not any(c.startswith("auto-finished:") for c in comments):
+                comment(cid, AUTO_FINISH_MSG, dry)
+            move(cid, "Done", dry)
+            act("auto-finish", cid, f"run {latest['id']} ok + validation evidence -> Done")
+            continue
+
+        # b) failed idle card: one retry max, second fail goes back to a human.
+        if status == "failed" and outcome == "fail":
+            if any(BLOCKED.match(c) for c in comments):
+                skip(cid, "blocked comment")
+                continue
+            if col == "todo":
+                skip(cid, "failed in Todo (intake)")
+                continue
+            failed = sum(1 for r in runs if r.get("outcome") == "fail")
+            cstate = state.setdefault("cards", {}).setdefault(str(cid), {})
+            if failed >= 2:
+                if TWICE_FAILED_MSG not in comments:
+                    comment(cid, TWICE_FAILED_MSG, dry)
+                move(cid, "Todo", dry)
+                act("escalate", cid, f"{failed} failed runs -> Todo ({TWICE_FAILED_MSG})")
+                cstate["escalated_run"] = latest["id"]
+                state_dirty = True
+                continue
+            if cstate.get("retried_run") == latest["id"]:
+                skip(cid, f"already retried run {latest['id']}; no state change")
+                continue
+            if not dry:
+                run([BOARD, "card", "run", "retry", str(cid)])
+            act("retry", cid, f"run {latest['id']} failed; re-dispatch #1")
+            cstate["retried_run"] = latest["id"]
+            state_dirty = True
+            continue
+
+        skip(cid, f"{col}/{status} not actionable")
+
+    # c) naming: expected card-<id>-<state>-<status>, rename drift.
+    by_card = []
+    for a in agents:
+        name = a.get("name") or ""
+        if name in RESERVED or name.startswith("sub-"):
+            continue
+        m = re.match(r"^card-(\d+)(?:-|$)", name)
+        if m:
+            cid = int(m.group(1))
+        elif a.get("agent_session", {}).get("value") in sessions:
+            cid = sessions[a["agent_session"]["value"]]
+            if own_session and a["agent_session"]["value"] == own_session:
+                continue
+        else:
+            continue
+        by_card.append((cid, a, name))
+    cards_by_id = {c["id"]: c for c in cards if not c.get("archived_at")}
+    taken = {a.get("name") for a in agents if a.get("name")}
+    for cid, agent, name in sorted(by_card, key=lambda x: x[0]):
+        card = cards_by_id.get(cid)
+        if not card or card.get("session_id") == own_session:
+            skip(cid, "agent for unknown/archived/orchestrator card")
+            continue
+        want = expected_name(card, columns, taken - {name})
+        if not want or want == name:
+            continue
+        if dry:
+            act("rename", cid, f"{agent['pane_id']} {name} -> {want} (dry-run)")
+            continue
+        p = run([HERDR, "agent", "rename", agent["pane_id"], want], check=False)
+        if p.returncode != 0:
+            fallback = f"card-{cid}-{slug(columns.get(card['column_id'], ''))}"
+            if len(fallback) > 32:
+                continue
+            p = run([HERDR, "agent", "rename", agent["pane_id"], fallback], check=False)
+            if p.returncode != 0:
+                continue
+            want = fallback
+        taken.discard(name)
+        taken.add(want)
+        act("rename", cid, f"{agent['pane_id']} {name} -> {want}")
+
+    if state_dirty and not dry:
+        save_state(state_path, state)
+    print(f"poll: {len(cards)} cards, {actions} actions, {skips} skips")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
