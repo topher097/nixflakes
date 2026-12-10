@@ -109,6 +109,35 @@ Identification rule: a real card session = `card-<id>` tab + matching
 `$BOARD_CARD_ID` + an open run on that card. Anything else in the agents list
 is not board work.
 
+## Naming convention (enforced by the kanban agent)
+
+herdr surfaces: opencode session title (`OC | <title>`), workspace label,
+tab label, pane label, agent `name` (agents panel; lowercase slug, 1–32
+chars, globally unique), and the board card itself. All card surfaces must
+reflect the card's current state — the board sets `card-<id>-in-progress`
+once at dispatch and never updates it (observed: card-2 stuck at
+"in-progress" after landing in Review).
+
+| Surface | Orchestrator | Card |
+| --- | --- | --- |
+| opencode session title | "Kanban Orchestrator (not a card)" | "Card <id>: <short description>" |
+| workspace label | "Kanban Orchestrator" (+ "(not a card)" for pane-origin workspaces) | card branch slug |
+| tab/pane label | same as workspace | same as workspace |
+| agent `name` | `kanban-orchestrator` / `orchestrator-not-a-card` | `card-<id>-<state>-<status>` |
+
+For cards, `state` = board column (todo / in-progress / review / done) and
+`status` = run state (idle / running / awaiting / failed), e.g.
+`card-2-review-idle`, `card-5-done-idle`, `card-6-todo-blocked`. On every
+column move or run-state change the kanban agent renames the card's agent
+(`herdr agent rename <pane-id> <name>`) and, when the card leaves a
+workspace worth renaming, the workspace (`herdr workspace rename <wid>
+<label>`). Agent names must stay lowercase and unique — fall back to the
+slug-only form (`card-<id>-review`) on a collision.
+
+The orchestrator's workspace label is reserved: no card may be dispatched
+into a workspace labelled "Kanban Orchestrator", and the kanban agent
+renames back any workspace that drifts.
+
 ## Gaps
 
 No non-interactive way to set a herdr session at creation beyond `card create
