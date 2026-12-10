@@ -89,6 +89,26 @@ worktree buys nothing but that queueing.
 - Nix note: eval checks are cheap in any checkout; only rebuild-running cards
   justify a separate worktree.
 
+## Session roles: orchestrator vs card runs
+
+Two kinds of opencode sessions live in herdr's agents list:
+
+- **Orchestrator** — the top-level session driving the board. It is **not a
+  card**: it gets no board row, no runs, and must never create, comment on, or
+  move a card "for itself". It may still carry a stale `$BOARD_CARD_ID` /
+  `$BOARD_RUN_ID` when its pane was born from a card's workspace (observed:
+  the orchestrator inheriting card 4's env) — ignore those variables; they
+  describe the pane's origin, not this session's role. Name the session
+  explicitly (e.g. "Kanban Orchestrator (not a card)") so it reads as a role,
+  not a card.
+- **Card runs** — dispatched by the board into `card-<id>` herdr tabs, with
+  fresh `$BOARD_CARD_ID` + `$BOARD_RUN_ID` for their own card. They report via
+  `board comment` + `board done` and never touch other cards.
+
+Identification rule: a real card session = `card-<id>` tab + matching
+`$BOARD_CARD_ID` + an open run on that card. Anything else in the agents list
+is not board work.
+
 ## Gaps
 
 No non-interactive way to set a herdr session at creation beyond `card create
