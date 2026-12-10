@@ -108,9 +108,6 @@ in
       # escalation rules). Installed so agents resolve it at a stable path
       # regardless of which repo/checkout their session runs in.
       ".config/opencode/herdr-board-orchestration.md".source = ./herdr-board-orchestration.md;
-      # Helper for the subagents-tab policy (see the runbook): opens one
-      # pane per opencode subagent child session, resuming it via -s.
-      ".local/bin/herdr-subagent-tab".source = ./herdr-subagent-tab;
       # One-shot board poll (see the runbook's "Poller script"): auto-finish,
       # retry/escalate failed runs, enforce card-<id>-<state>-<status> names.
       ".local/bin/kanban-poll".source = ./kanban-poll;
