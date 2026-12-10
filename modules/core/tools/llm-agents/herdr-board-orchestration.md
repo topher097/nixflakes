@@ -173,6 +173,24 @@ The orchestrator workspace ("Kanban Orchestrator") has two tabs:
    pane. `agent_status: unknown` on that pane is normal — it is a plain
    process, not a detected agent. (Live instance: workspace w4, tab w4:t2.)
 
+## Agent panel scoping (agentscope plugin)
+
+The left Agents panel lists agents from ALL workspaces by default. The
+`agentscope` plugin (modules/core/tools/llm-agents/herdr-agent-scope,
+linked at ~/.config/herdr/plugins/agentscope) restores the retired
+`ui.agent_panel_scope = "current"`: an `agent.view.set` filter with the
+dynamic `current_workspace_id` context operand lists only the agents of
+the workspace you are viewing, and re-scopes automatically on every
+workspace switch (herdr evaluates the context at render time).
+
+- Durable: the plugin's `[[startup]]` hook re-applies the view after
+  server startup and live handoff; the view lives until the plugin is
+  disabled/unlinked or the server exits.
+- The `agent list` API is NOT filtered — scripts (`kanban-poll`, the
+  kanban agent) still see every card's agent.
+- Reinstall after a repo move: `herdr plugin link
+  ~/.config/herdr/plugins/agentscope` (HM installs the files).
+
 ## Gaps
 
 No non-interactive way to set a herdr session at creation beyond `card create
