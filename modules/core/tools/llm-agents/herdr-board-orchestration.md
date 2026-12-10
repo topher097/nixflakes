@@ -138,6 +138,18 @@ The orchestrator's workspace label is reserved: no card may be dispatched
 into a workspace labelled "Kanban Orchestrator", and the kanban agent
 renames back any workspace that drifts.
 
+## Orchestrator workspace layout
+
+The orchestrator workspace ("Kanban Orchestrator") has two tabs:
+
+1. **Kanban Orchestrator** — the orchestrator's opencode session.
+2. **herdr board** — a pane running `board tui` (the kanban board TUI), so
+   board state is one tab away. Ensure it exists on every orchestrator
+   session start: `herdr tab create --workspace <wid> --label "herdr board"`
+   (skip if a tab with that label exists), then run `board tui` in its root
+   pane. `agent_status: unknown` on that pane is normal — it is a plain
+   process, not a detected agent. (Live instance: workspace w4, tab w4:t2.)
+
 ## Gaps
 
 No non-interactive way to set a herdr session at creation beyond `card create
