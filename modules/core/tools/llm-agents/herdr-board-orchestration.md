@@ -150,6 +150,28 @@ The orchestrator workspace ("Kanban Orchestrator") has two tabs:
    pane. `agent_status: unknown` on that pane is normal — it is a plain
    process, not a detected agent. (Live instance: workspace w4, tab w4:t2.)
 
+## Subagents tab (per card workspace, optional)
+
+opencode subagents are in-process child sessions (`session_v2.parent_id` in
+`~/.local/share/opencode/opencode.db`), not processes — no native pane exists
+for them. For pane-level visibility, a card orchestrator (or the kanban agent)
+runs `herdr-subagent-tab [SESSION_ID] [--card <id>] [--limit N]` **after its
+subagents finish**:
+
+- Ensures a `card-<id>-subagents` tab in the card workspace (reuse by label,
+  else `herdr tab create`), then one pane per child session via
+  `herdr pane split` + `herdr agent start <slug> --kind opencode --pane <pid>
+  -- -s <child-id>` (same mechanics as board rescue). Idempotent: panes for
+  child sessions already open in the tab are skipped.
+- Sessions persist forever in the opencode DB — a closed pane loses only the
+  view; rerun the script (or `opencode -s <child>`) to get it back.
+- Do NOT call it while subagents still run: attaching a second client to a
+  child session its parent is still driving is untested (known risk; revisit
+  if it causes issues — this feature is experimental and removable).
+- Agent names: `sub-<12 chars of session id>`; pane label = child session
+  title. `agent start` readiness timeouts are non-fatal (the TUI may land
+  after the probe).
+
 ## Gaps
 
 No non-interactive way to set a herdr session at creation beyond `card create

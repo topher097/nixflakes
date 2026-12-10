@@ -108,6 +108,9 @@ in
       # escalation rules). Installed so agents resolve it at a stable path
       # regardless of which repo/checkout their session runs in.
       ".config/opencode/herdr-board-orchestration.md".source = ./herdr-board-orchestration.md;
+      # Helper for the subagents-tab policy (see the runbook): opens one
+      # pane per opencode subagent child session, resuming it via -s.
+      ".local/bin/herdr-subagent-tab".source = ./herdr-subagent-tab;
       # herdr-board skill, vendored from `board skill` at the pinned plugin
       # rev (see ./herdr-board/SKILL.md footer). skills-local because
       # agent-skills rsyncs ~/.config/opencode/skills with --delete.

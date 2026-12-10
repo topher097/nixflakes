@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Open a "subagents" tab in the current herdr workspace with one pane per
+# opencode subagent (child session) of the given session, resuming each in
+# its own pane.
+#
+# Usage: herdr-subagent-tab [SESSION_ID] [--card CARD_ID] [--limit N]
+#   SESSION_ID defaults to $OPENCODE_SESSION_ID (the calling agent itself).
+#   Workspace: $HERDR_WORKSPACE_ID. Tab label: "card-<id>-subagents" with
+#   --card, else plain "subagents". ($BOARD_CARD_ID is NOT used: inherited
+#   card env from the pane's origin is unreliable on orchestrator panes.)
+#
+# Policy (docs: ~/.config/opencode/herdr-board-orchestration.md):
+# call this AFTER subagents finish — attaching a TUI to a child session
+# while its parent still runs it is untested. Finished children are safe.
+set -euo pipefail
+
+sess=""
+limit=""
+card=""
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --limit) limit=$2; shift 2 ;;
+    *) sess=$1; shift ;;
+  esac
+done
+sess=${sess:-${OPENCODE_SESSION_ID:?no session id (pass one or run inside opencode)}}
+
+ws=${HERDR_WORKSPACE_ID:?not inside a herdr pane (HERDR_WORKSPACE_ID unset)}
+card=""
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --limit) limit=$2; shift 2 ;;
+    --card) card=$2; shift 2 ;;
+    *) sess=$1; shift ;;
+  esac
+done
+sess=${sess:-${OPENCODE_SESSION_ID:?no session id (pass one or run inside opencode)}}
+label=subagents
+[[ -n $card ]] && label="card-$card-subagents"
+
+db=${OPENCODE_DB:-$HOME/.local/share/opencode/opencode.db}
+
+children=$(python3 - "$db" "$sess" "$limit" <<'PY'
+import sqlite3, sys
+db, sess, limit = sys.argv[1], sys.argv[2], int(sys.argv[3] or 0)
+con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+q = ("select id, title from session_v2 where parent_id = ? "
+     "order by time_updated desc" + (f" limit {limit}" if limit else ""))
+for sid, title in con.execute(q, (sess,)):
+    print(f"{sid}\t{(title or '').replace(chr(9), ' ')}")
+PY
+)
+
+# Reuse an existing tab with our label, else create one (returns root pane).
+tab=$(herdr tab list --workspace "$ws" 2>/dev/null | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+for t in d['result']['tabs']:
+    if t['label'] == '$label':
+        print(t['tab_id']); break
+")
+if [[ -z $tab ]]; then
+  out=$(herdr tab create --workspace "$ws" --label "$label" --cwd "$PWD")
+  tab=$(echo "$out" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['tab']['tab_id'])")
+  root=$(echo "$out" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['root_pane']['pane_id'])")
+else
+  root=$(herdr pane list --workspace "$ws" 2>/dev/null | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+for p in d['result']['panes']:
+    if p['tab_id'] == '$tab':
+        print(p['pane_id']); break
+")
+fi
+
+# Existing child-session panes in this tab (do not duplicate).
+have=$(herdr pane list --workspace "$ws" 2>/dev/null | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+print('\n'.join(p['agent_session']['value'] for p in d['result']['panes']
+                if p['tab_id'] == '$tab' and p.get('agent_session')))
+")
+
+n=0
+while IFS=$'\t' read -r sid title; do
+  [[ -z $sid ]] && continue
+  if grep -qx "$sid" <<<"$have"; then
+    echo "skip (already open): $sid"
+    continue
+  fi
+  slug="sub-${sid#ses_}"; slug=${slug:0:16}
+  pane=$(herdr pane split "$root" --direction right --cwd "$PWD" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['pane']['pane_id'])")
+  # Best-effort readiness wait: opencode may come up after the probe
+  # timeout, so a timeout here is not fatal if the TUI lands anyway.
+  herdr agent start "$slug" --kind opencode --pane "$pane" -- -s "$sid" >/dev/null 2>&1 \
+    || echo "warn: readiness timeout on $slug (check the pane)"
+  herdr pane rename "$pane" "${title:-$sid}" >/dev/null
+  echo "opened: $slug  $sid  (${title:-no title})"
+  n=$((n + 1))
+done <<<"$children"
+echo "tab: $tab ($label), panes opened this run: $n"
