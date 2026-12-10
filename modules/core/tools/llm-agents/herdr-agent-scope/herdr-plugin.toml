@@ -1,0 +1,20 @@
+# herdr-plugin.toml — agent panel workspace scoping.
+#
+# Restores the retired `ui.agent_panel_scope = "current"` behavior: the left
+# Agents panel lists only agents whose panes live in the workspace you are
+# currently viewing. Implemented with the supported agent.view projection and
+# its dynamic context operand `current_workspace_id`, which herdr evaluates
+# against the PRESENTED workspace at render time — so the filter re-scopes
+# itself on every workspace switch. The [[startup]] hook re-applies the view
+# after server startup and live handoff (herdr forgets agent views on server
+# exit; plugin-sourced views live until this plugin is disabled or unlinked).
+id = "agentscope"
+name = "Agent Panel Workspace Scope"
+version = "0.1.0"
+description = "Agents panel lists only the currently viewed workspace's agents (agent.view context filter, re-applied on server startup)."
+min_herdr_version = "0.9.0"
+platforms = ["linux", "macos"]
+
+[[startup]]
+command = ["bash", "scripts/apply-scope.sh"]
+platforms = ["linux", "macos"]
