@@ -447,3 +447,38 @@ gc:
 
 herdr-board:
     herdr plugin action invoke open-board --plugin herdr-board
+
+# Clear the board for new work: archive every card in the Done column (or
+# every active card with all=1), then run kanban-poll once — its presence
+# policy closes the archived cards' agent panes, so the agents list goes
+# quiet too. Poller/watcher state resets so old rescued_run/retried_run
+# records can't suppress behavior on fresh cards. Blocked/intake cards in
+# Todo survive unless all=1 — archive those by hand if truly dead.
+# New space: create it in the herdr TUI (`n` on the sidebar) afterwards.
+board-clear all="0":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    poll=""
+    for p in "$HOME/.local/bin/kanban-poll" "$HOME/.config/opencode/kanban-poll" \
+             "$PWD/modules/core/tools/llm-agents/kanban-poll"; do
+        [ -x "$p" ] && poll="$p" && break
+    done
+    if [ "{{all}}" = "1" ]; then
+        columns="Done Review In Progress Todo"
+    else
+        columns="Done"
+    fi
+    for col in $columns; do
+        ids=$(board card list --json --column "$col" | jq -r '.[].id')
+        for id in $ids; do
+            board card archive "$id" && echo "archived card $id"
+        done
+    done
+    if [ -n "$poll" ]; then
+        "$poll"
+    else
+        echo "board clear: kanban-poll not found; agent panes stay until poll runs"
+    fi
+    rm -f "$HOME/.local/share/kanban-poll/state.json" \
+          "$HOME/.local/share/kanban-watch/state.json"
+    echo "board clear: $(board card list --json --visibility active | jq length) active cards left"
