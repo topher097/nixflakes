@@ -42,6 +42,35 @@ The kanban agent may call it for periodic polls instead of hand-classifying.
 Judgment calls stay manual: matching a re-reported issue to a card and creating
 new tickets still follow the sections below.
 
+## Watcher script
+
+`~/.config/opencode/kanban-watch [--interval SECONDS] [--once] [--json]
+[--quiet] [--state-file PATH]` is a board watcher any monitoring agent can
+call. Unlike the poller it is fully dynamic: every cycle it snapshots the
+board (`board card list --visibility all --json`, `board column list --json`,
+`herdr agent list`), diffs it against the previous snapshot
+(`~/.local/share/kanban-watch/state.json`), and prints one line per
+TRANSITION:
+
+- `created card <id>: <title>` / `archived card <id>`
+- `moved card <id>: <old column> -> <new column>` (Todo → In Progress → …)
+- `status card <id>: <old> -> <new>` (idle/running/awaiting/failed)
+- `outcome card <id>: run <n> -> <outcome>`
+- `agent up: <name> (session <id>…)` / `agent down: …` (herdr agent panes,
+  keyed by session id)
+
+Steady state prints nothing but the summary line
+(`watch: N cards, T transitions, <elapsed>s`). First-ever run treats
+everything as new (that is the baseline) unless `--quiet`. `--once` does a
+single cycle; the default is a continuous loop re-checking every
+`--interval` seconds (60). `--json` emits transitions as JSON lines. New and
+archived cards are picked up automatically each cycle — no card lists are
+ever configured, so there are zero hardcoded card ids.
+
+After reporting, it invokes `kanban-poll` (exit status inherited) so ALL
+acting rules stay in one place: the watcher only observes, reports and
+triggers — it never mutates the board itself.
+
 ## Matching a new issue to an existing ticket
 
 1. `board card list --json` and compare title + description scope against the new issue.

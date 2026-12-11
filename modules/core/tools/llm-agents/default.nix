@@ -111,6 +111,10 @@ in
       # One-shot board poll (see the runbook's "Poller script"): auto-finish,
       # retry/escalate failed runs, enforce card-<id>-<state>-<status> names.
       ".local/bin/kanban-poll".source = ./kanban-poll;
+      # Board watcher (see the runbook's "Watcher script"): dynamic snapshot
+      # diff — reports card/agent transitions and triggers kanban-poll; it
+      # never mutates the board itself.
+      ".config/opencode/kanban-watch".source = ./kanban-watch;
       # herdr-board skill, vendored from `board skill` at the pinned plugin
       # rev (see ./herdr-board/SKILL.md footer). skills-local because
       # agent-skills rsyncs ~/.config/opencode/skills with --delete.
