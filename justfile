@@ -290,38 +290,62 @@ herdr-release-update:
 
     nix flake update herdr herdr-board
 
-# Update the installed herdr-space-scoped-agents plugin (agent panel scoped
-# to the current space) to the latest GitHub release. Uninstall + reinstall
-# (the documented update path; the install build step downloads the
-# checksum-verified prebuilt binary), then re-assert the persisted `current`
-# mode so the scoped view is active immediately.
+# Update every installed herdr plugin to its pinned-latest version:
+# - release-pinned plugins go to the latest GitHub release tag
+# - flake-pinned plugins (herdr-board) follow the flake.nix tag so the
+#   installed binary, the vendored SKILL.md, and the flake input stay in
+#   lockstep (run herdr-release-update first; it bumps the flake input and
+#   regenerates SKILL.md at the new tag).
+# `herdr plugin update` is NOT used: it tracks the default branch, which
+# would desync the flake-pinned plugins. Reinstall (uninstall + install
+# --ref) runs the plugin's own build step (checksum-verified prebuilt for
+# space-scoped-agents, cargo build for herdr-board).
 herdr-plugin-update:
     #!/usr/bin/env bash
     set -euo pipefail
-    id=herdr-space-scoped-agents
-    repo=ShankyJS/herdr-space-scoped-agents
+    flake=flake.nix
+    # id|owner/repo|pin mode (release | flake:<grep pattern for the tag>)
+    plugins=(
+      "herdr-space-scoped-agents|ShankyJS/herdr-space-scoped-agents|release"
+      "herdr-board|nelsonPires5/herdr-board|flake:github:nelsonPires5/herdr-board/[^\"]*"
+    )
 
-    new="$(curl -fsS https://api.github.com/repos/$repo/releases/latest | jq -r .tag_name)"
-    new=${new#v}
-    old="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .version' \
-        "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
+    for entry in "${plugins[@]}"; do
+      IFS='|' read -r id repo pin <<<"$entry"
+      case "$pin" in
+        release)
+          new="$(curl -fsS "https://api.github.com/repos/$repo/releases/latest" | jq -r .tag_name)"
+          ;;
+        flake:*)
+          pat=${pin#flake:}
+          new="$(grep -oE "$pat" "$flake" | head -n1 | cut -d/ -f3 || true)"
+          ;;
+      esac
+      if [ -z "$new" ]; then
+        echo "$id: no pin found; skipping"
+        continue
+      fi
+      old="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .version' \
+          "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
+      ref=$new
+      cmp=${new#v}
 
-    if [ -z "$old" ]; then
-        echo "$id: not installed; installing $new"
-        herdr plugin install $repo --yes
-    elif [ "$new" != "$old" ]; then
-        echo "$id: $old -> $new"
+      if [ -z "$old" ]; then
+        echo "$id: not installed; installing $cmp"
+        herdr plugin install "$repo" --ref "$ref" --yes
+      elif [ "$cmp" != "$old" ]; then
+        echo "$id: $old -> $cmp"
         herdr plugin uninstall "$id"
-        herdr plugin install $repo --yes
-    else
-        echo "$id: already at $new"
-    fi
+        herdr plugin install "$repo" --ref "$ref" --yes
+      else
+        echo "$id: already at $cmp"
+      fi
+    done
 
-    # Re-assert the persisted mode (no-op if already current; restores the
-    # scoped view immediately after a reinstall instead of waiting for the
-    # first workspace focus).
-    herdr plugin action invoke current --plugin "$id" >/dev/null
-    echo "$id: current mode active"
+    # Re-assert persisted plugin modes so their views apply immediately
+    # instead of waiting for the first workspace focus after a reinstall.
+    herdr plugin action invoke current --plugin herdr-space-scoped-agents >/dev/null
+    echo "herdr-space-scoped-agents: current mode active"
 
 # Bump the OpenCode input to the latest upstream release tag (repo:
 # anomalyco/opencode) and refresh its lock entry; rebuild afterwards
