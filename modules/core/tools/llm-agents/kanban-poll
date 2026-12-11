@@ -205,8 +205,6 @@ def main():
                         guarded(cid, comment, cid, TWICE_FAILED_MSG, dry)
                     guarded(cid, move, cid, "Todo", dry)
                     act("escalate", cid, f"{failed} failed runs -> Todo ({TWICE_FAILED_MSG})")
-                    cstate["escalated_run"] = latest["id"]
-                    state_dirty = True
                     continue
                 if cstate.get("retried_run") == latest["id"]:
                     skip(cid, f"already retried run {latest['id']}; no state change")
@@ -220,23 +218,28 @@ def main():
 
             skip(cid, f"{col}/{status} not actionable")
 
-        # c) naming: rename drift. Matcher maps an agent to its card by the
-        # `card-<id>` name prefix, falling back to the agent's recorded harness
-        # session id; expected agent name = the card title as a herdr slug.
+        # c) naming: rename drift. Session-id attribution is primary; the
+        # `card-<id>` name prefix is only a fallback when the agent's session
+        # is unknown, and never claims a card with a recorded session_id.
+        # Expected agent name = the card title as a herdr slug.
         by_card = []
+        session_ids_by_card = {c["id"]: c.get("session_id") for c in cards}
         for a in agents:
             name = a.get("name") or ""
             if name in RESERVED or name.startswith("sub-"):
                 continue
-            m = re.match(r"^card-(\d+)(?:-|$)", name)
-            if m:
-                cid = int(m.group(1))
-            elif a.get("agent_session", {}).get("value") in sessions:
-                cid = sessions[a["agent_session"]["value"]]
-                if own_session and a["agent_session"]["value"] == own_session:
-                    continue
-            else:
+            sid = a.get("agent_session", {}).get("value")
+            if own_session and sid == own_session:
                 continue
+            if sid in sessions:
+                cid = sessions[sid]
+            else:
+                m = re.match(r"^card-(\d+)(?:-|$)", name)
+                if not m:
+                    continue
+                cid = int(m.group(1))
+                if session_ids_by_card.get(cid):
+                    continue
             by_card.append((cid, a, name))
         cards_by_id = {c["id"]: c for c in cards if not c.get("archived_at")}
         taken = {a.get("name") for a in agents if a.get("name")}
@@ -271,6 +274,7 @@ def main():
                         continue
                     p = run([HERDR, "agent", "rename", agent["pane_id"], fallback], check=False)
                     if p.returncode != 0:
+                        print(f"warn card {cid}: agent rename fallback failed", file=sys.stderr)
                         continue
                     want = fallback
                 taken.discard(name)
@@ -299,6 +303,15 @@ def main():
         active_sessions = {
             c["session_id"] for c in cards if c.get("session_id") and not c.get("archived_at")
         }
+        # Protect non-archived cards' run sessions too: an archived card's stale
+        # run session must never close a live non-archived agent's pane.
+        for c in cards:
+            if not c.get("archived_at"):
+                active_sessions |= {
+                    r["session_id"]
+                    for r in runs_by_card.get(c["id"], [])
+                    if r.get("session_id")
+                }
 
         rescues = closes = 0
         closed_panes = set()
