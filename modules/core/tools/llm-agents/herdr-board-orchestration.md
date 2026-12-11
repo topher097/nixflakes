@@ -71,6 +71,12 @@ space instead. Leaving it in `Todo` files it without dispatching. The card
 agent's own work never uses `board move`/`cancel`/`retry` on the card it is
 running in — `board done` applies the column transition.
 
+**After dispatch**, run `kanban-poll` once (or let the next poll cycle do
+it): the board labels the new tab/agent `card-<id>-<status>` and
+`card-<id> <branch-slug>` at spawn — provisional only. The poller enforces
+the real scheme: tab + pane label `card <id>`, agent name = slug of the
+card title.
+
 ## Moving cards between columns
 
 ```bash
