@@ -536,17 +536,17 @@
     "herdr-board": {
       "flake": false,
       "locked": {
-        "lastModified": 1791986198,
-        "narHash": "sha256-uJUyHprpt8tregwcQR/PUj+mky0g1v1nmfq7r20tTDs=",
-        "owner": "nelsonPires5",
+        "lastModified": 1796953584,
+        "narHash": "sha256-S9m8LHFL9GidEUdGfXdwyeBL6tmaM12OMPrah13GAkU=",
+        "owner": "topher097",
         "repo": "herdr-board",
-        "rev": "7a215a179acb4e098dd1c2971332497806309360",
+        "rev": "d68adf712b289966fc268dd1b1f741cf4287b0f4",
         "type": "github"
       },
       "original": {
-        "owner": "nelsonPires5",
-        "ref": "v0.19.1",
+        "owner": "topher097",
         "repo": "herdr-board",
+        "rev": "d68adf712b289966fc268dd1b1f741cf4287b0f4",
         "type": "github"
       }
     },

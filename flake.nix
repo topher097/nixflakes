@@ -128,11 +128,14 @@
     };
 
     # herdr-board kanban plugin (cards are prompts; moving a card dispatches
-    # an agent into a herdr pane, one worktree workspace per card). URL
-    # pinned to the latest release tag by `just herdr-release-update`; the
-    # rebuild applies the new tag via the llm-agents activation hook.
+    # an agent into a herdr pane, one worktree workspace per card). Forked to
+    # carry a patch: opencode 2.5.0 dropped the `--agent`/`-m`/`--fork` TUI
+    # flags, so upstream v0.19.1 (unmaintained since Oct 2026) fails every
+    # spawn. The fork's fix/opencode-2-5-argv branch selects model/effort via
+    # the V2 `OPENCODE_CONFIG_CONTENT` config and degrades fork to a plain
+    # `-s <id>` resume; revisit upstream once it fixes the argv.
     herdr-board = {
-      url = "github:nelsonPires5/herdr-board/v0.19.1";
+      url = "github:topher097/herdr-board/d68adf712b289966fc268dd1b1f741cf4287b0f4";
       flake = false;
     };
 

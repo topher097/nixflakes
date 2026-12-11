@@ -160,7 +160,7 @@ in
             mkdir -p "$(dirname "$marker")"
             export PATH="${pluginEnv}:$PATH"
             export CARGO_TARGET_DIR="$HOME/.cache/nixflakes/herdr-board-target"
-            nohup ${herdrPackage}/bin/herdr plugin install nelsonPires5/herdr-board --ref "$rev" --yes \
+            nohup ${herdrPackage}/bin/herdr plugin install topher097/herdr-board --ref "$rev" --yes \
               >"$log" 2>&1 \
               && printf '%s\n' "$rev" >"$marker" &
           fi

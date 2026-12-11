@@ -307,7 +307,7 @@ herdr-plugin-update:
     # id|owner/repo|pin mode (release | flake:<grep pattern for the tag>)
     plugins=(
       "herdr-space-scoped-agents|ShankyJS/herdr-space-scoped-agents|release"
-      "herdr-board|nelsonPires5/herdr-board|flake:github:nelsonPires5/herdr-board/[^\"]*"
+      "herdr-board|topher097/herdr-board|flake:github:topher097/herdr-board/[^\"]*"
     )
 
     for entry in "${plugins[@]}"; do
@@ -327,18 +327,32 @@ herdr-plugin-update:
       fi
       old="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .version' \
           "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
+      old_commit="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .source.resolved_commit // ""' \
+          "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
       ref=$new
-      cmp=${new#v}
+      # A release pin tracks the reported plugin version; a flake pin is a
+      # commit/ref, so compare the installed source commit instead.
+      case "$pin" in
+        release) cmp=${new#v}; current=$old ;;
+        flake:*) cmp=$new; current=$old_commit ;;
+      esac
+
+      # herdr-board's build is a cargo release build; the recipe runs outside
+      # the HM activation hook, so borrow the toolchain from nix per install.
+      install() {
+        nix shell nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#pkg-config \
+          -c herdr plugin install "$repo" --ref "$ref" --yes
+      }
 
       if [ -z "$old" ]; then
-        echo "$id: not installed; installing $cmp"
-        herdr plugin install "$repo" --ref "$ref" --yes
-      elif [ "$cmp" != "$old" ]; then
-        echo "$id: $old -> $cmp"
+        echo "$id: not installed; installing ${cmp:0:12}"
+        install
+      elif [ "$cmp" != "$current" ]; then
+        echo "$id: ${current:0:12} -> ${cmp:0:12}"
         herdr plugin uninstall "$id"
-        herdr plugin install "$repo" --ref "$ref" --yes
+        install
       else
-        echo "$id: already at $cmp"
+        echo "$id: already at ${cmp:0:12}"
       fi
     done
 

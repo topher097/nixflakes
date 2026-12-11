@@ -231,6 +231,10 @@ card's agent).
 
 ## Gaps
 
+herdr-board is forked at github:topher097/herdr-board (branch
+fix/opencode-2-5-argv) for opencode 2.5.0 argv compat; `just
+herdr-plugin-update` follows the flake pin.
+
 No non-interactive way to set a herdr session at creation beyond `card create
 --session`; the daemon default is otherwise used. Delete needs `--yes` in
 scripts and an idle/terminal card (cancel an open run first).
