@@ -160,7 +160,7 @@
     # overriding nixpkgs changes derivation hashes and forces a full source
     # build needing newer Rust+Zig than nixos-26.05 provides (docs/nix.md).
     rex-rune = {
-      url = "github:shuv1337/rex-rune/v0.16.5";
+      url = "github:shuv1337/rex-rune/v0.18.0";
     };
 
   };

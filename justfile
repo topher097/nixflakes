@@ -448,6 +448,27 @@ gc:
 herdr-board:
     herdr plugin action invoke open-board --plugin herdr-board
 
+# Create a new herdr space with three tabs: opencode (name), herdr board
+# (board tui), and an empty term. Pass a name to override the default
+# "Kanban Orchestrator". The agent name is a slug of it; slug must be unique
+# among live agents, so drop the old space first to reuse it.
+kanban-space name="Kanban Orchestrator":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    slug="$(echo '{{name}}' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-32)"
+    out="$(herdr workspace create --label '{{name}}' --cwd ~/nixflakes --no-focus)"
+    ws="$(jq -r '.result.workspace.workspace_id' <<<"$out")"
+    root="$(jq -r '.result.root_pane.pane_id' <<<"$out")"
+    herdr tab rename "$(jq -r '.result.tab.tab_id' <<<"$out")" '{{name}}' >/dev/null
+    echo "kanban-space: workspace $ws"
+    herdr agent start "$slug" --kind opencode --pane "$root" >/dev/null
+    board="$(herdr tab create --workspace "$ws" --label 'herdr board' --cwd ~/nixflakes --no-focus \
+        | jq -r '.result.root_pane.pane_id')"
+    herdr pane run "$board" "board tui" >/dev/null
+    herdr tab create --workspace "$ws" --label 'term' --cwd ~/nixflakes --no-focus >/dev/null
+    herdr workspace focus "$ws"
+    echo "kanban-space: ready (opencode, herdr board, term)"
+
 # Clear the board for new work: archive every card in the Done column (or
 # every active card with all=1), then run kanban-poll once — its presence
 # policy closes the archived cards' agent panes, so the agents list goes
