@@ -29,10 +29,12 @@ and automates the mechanical part of the loop above:
   run across cycles. Cards with a `blocked:` comment are never dispatched.
 - **Naming**: renames each card agent to `card-<id>-<state>-<status>` when the
   agent name drifted from the card's column/run state.
+- **Presence**: see "Agent presence policy" below — rescues missing card agents
+  and closes agents of archived cards.
 
 Cards with an open run (`running`/`awaiting`) or already in `Done` are never
 touched; the orchestrator's own session is skipped. `--dry-run` prints what it
-would do and writes nothing.
+would do and writes nothing. The summary line ends with `R rescues, C closes`.
 
 The kanban agent may call it for periodic polls instead of hand-classifying.
 Judgment calls stay manual: matching a re-reported issue to a card and creating
@@ -89,6 +91,33 @@ way to start a run from outside; never move a card with an open run.
   `env -u BOARD_RUN_ID board card comment add <ID> "blocked: <what it is waiting on>"`.
 - Your own card reports via `board comment "..."` + `board done --outcome ok|fail`
   (no card id; defaults to `$BOARD_CARD_ID`).
+
+## Agent presence policy
+
+Invariant: **every non-archived card has its agent visible in `herdr agent
+list`, and every archived card's agent is absent.** Card panes die on their own
+(spawn failures, tab/pane closes) while the opencode session survives forever
+in opencode's DB, so a missing pane is not a lost card run — it is a presence
+drift.
+
+- **Rescue** a non-archived card whose recorded run session has no live agent
+  pane: `board card run focus <CARD_ID> <RUN_ID>` (the run id comes from
+  `card show --json` `runs[]`). The board resumes the recorded harness
+  conversation in a new pane in the card's tab; it never re-sends the task and
+  creates no run row (ephemeral pane, no `$BOARD_RUN_ID`). Read the returned
+  `action`: `focused_recorded_pane` / `focused_rescued_pane` / `rescued`. If
+  focus refuses (no recorded conversation id, resume unsupported), report the
+  reason and leave it — do NOT force with retry.
+- **Close** the pane of an archived card's session: `herdr pane close <PANE_ID>`
+  (idempotent). Never close a pane whose session is the orchestrator's
+  (`$OPENCODE_SESSION_ID`) or a non-card agent.
+- Never rescue a card with an open run (`running`/`awaiting`, or a run with no
+  `ended_at`); use the escalation rules instead. One rescue per card per poll
+  cycle: the poller records `rescued_run` in its state file and does not retry
+  the same run until the card's state changes (a new run id).
+- `kanban-poll` enforces this every cycle (after classify/retry/naming);
+  `--dry-run` prints `rescue card …: would run focus run …` /
+  `close card …: would close pane …` and mutates nothing.
 
 ## Branch and worktree policy
 
