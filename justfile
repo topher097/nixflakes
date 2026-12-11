@@ -290,6 +290,39 @@ herdr-release-update:
 
     nix flake update herdr herdr-board
 
+# Update the installed herdr-space-scoped-agents plugin (agent panel scoped
+# to the current space) to the latest GitHub release. Uninstall + reinstall
+# (the documented update path; the install build step downloads the
+# checksum-verified prebuilt binary), then re-assert the persisted `current`
+# mode so the scoped view is active immediately.
+herdr-plugin-update:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    id=herdr-space-scoped-agents
+    repo=ShankyJS/herdr-space-scoped-agents
+
+    new="$(curl -fsS https://api.github.com/repos/$repo/releases/latest | jq -r .tag_name)"
+    new=${new#v}
+    old="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .version' \
+        "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
+
+    if [ -z "$old" ]; then
+        echo "$id: not installed; installing $new"
+        herdr plugin install $repo --yes
+    elif [ "$new" != "$old" ]; then
+        echo "$id: $old -> $new"
+        herdr plugin uninstall "$id"
+        herdr plugin install $repo --yes
+    else
+        echo "$id: already at $new"
+    fi
+
+    # Re-assert the persisted mode (no-op if already current; restores the
+    # scoped view immediately after a reinstall instead of waiting for the
+    # first workspace focus).
+    herdr plugin action invoke current --plugin "$id" >/dev/null
+    echo "$id: current mode active"
+
 # Bump the OpenCode input to the latest upstream release tag (repo:
 # anomalyco/opencode) and refresh its lock entry; rebuild afterwards
 opencode-release-update:
@@ -335,7 +368,7 @@ opencode-models-update:
     bash modules/core/tools/llm-agents/update_omniroute_models.sh
 
 # Update the flake inputs and the nix channel
-update: opencode-skill-update opencode-plugin-update opencode-release-update herdr-release-update
+update: opencode-skill-update opencode-plugin-update opencode-release-update herdr-release-update herdr-plugin-update
     sudo nix-channel --update
     sudo nix flake update
 
