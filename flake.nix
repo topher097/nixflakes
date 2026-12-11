@@ -119,6 +119,50 @@
       flake = false;
     };
 
+    # herdr — terminal workspace manager for AI coding agents (persistent
+    # pane server, opencode integration, worktree workspaces). URL pinned
+    # to a release tag; `just herdr-release-update` rewrites it to the
+    # latest stable release and refreshes the lock entry.
+    herdr = {
+      url = "github:herdrdev/herdr/v0.9.5";
+    };
+
+    # herdr-board kanban plugin (cards are prompts; moving a card dispatches
+    # an agent into a herdr pane, one worktree workspace per card). Forked to
+    # carry a patch: opencode 2.5.0 dropped the `--agent`/`-m`/`--fork` TUI
+    # flags, so upstream v0.19.1 (unmaintained since Oct 2026) fails every
+    # spawn. The fork's fix/opencode-2-5-argv branch selects model/effort via
+    # the V2 `OPENCODE_CONFIG_CONTENT` config and degrades fork to a plain
+    # `-s <id>` resume; revisit upstream once it fixes the argv.
+    herdr-board = {
+      url = "github:topher097/herdr-board/d68adf712b289966fc268dd1b1f741cf4287b0f4";
+      flake = false;
+    };
+
+    # OpenCode from upstream, pinned to the latest release tag; the tag
+    # line below is the source of truth. nixpkgs unstable lags upstream
+    # releases; the upstream flake
+    # exposes packages.<system>.opencode. Bump the tag when a new release
+    # ships, then `nix flake update opencode`.
+    opencode = {
+      url = "github:anomalyco/opencode/v2.5.0";
+    };
+
+    # Rex — terminal multiplexer by Superlogical. Not in nixpkgs; ships an
+    # official flake (nixosModules, homeManagerModules, CLI/server packages).
+    # Tarball flake URL; keep its own pinned nixpkgs (no follows).
+    rex = {
+      url = "tarball+https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+    };
+
+    # rex-rune — unofficial native Linux Rex client (github:shuv1337/rex-rune).
+    # Pinned to the latest release tag; keep its own nixpkgs (no follows):
+    # overriding nixpkgs changes derivation hashes and forces a full source
+    # build needing newer Rust+Zig than nixos-26.05 provides (docs/nix.md).
+    rex-rune = {
+      url = "github:shuv1337/rex-rune/v0.16.5";
+    };
+
   };
 
   outputs =

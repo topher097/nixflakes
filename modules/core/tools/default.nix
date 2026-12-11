@@ -15,6 +15,7 @@
     ./nsxiv
     ./xplr
     ./zellij
+    ./rex
   ];
 
   # Other system tools and packages

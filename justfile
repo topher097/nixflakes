@@ -41,14 +41,14 @@ pre-rebuild:
     fi
 
 # NixOS flake test
-test name: pre-rebuild opencode-skill-update
+test name: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#{{name}} --show-trace --impure --sudo
     just omniroute-fallback {{name}}
     hyprctl reload
     bash sh/launch_waybar.sh
 
 # NixOS flake
-switch name: pre-rebuild opencode-skill-update
+switch name: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#{{name}} --show-trace --impure --sudo
     just omniroute-fallback {{name}}
     hyprctl reload
@@ -65,12 +65,12 @@ preview-composite $filepath:
     python3 ./modules/core/tools/ranger/preview_composite.py --preview ${filepath}
 
 # NixOS flake test when in WSL
-wsl-test: pre-rebuild opencode-skill-update
+wsl-test: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild test --flake .#winix --show-trace --impure --sudo
     just omniroute-fallback winix
 
 # NixOS flake switch when in WSL
-wsl-switch: pre-rebuild opencode-skill-update
+wsl-switch: pre-rebuild
     NIXPKGS_ALLOW_UNFREE=1 NIXOS_NO_CHECK=1 nixos-rebuild switch --flake .#winix --show-trace --impure --sudo
     just omniroute-fallback winix
 
@@ -245,13 +245,181 @@ opencode-skill-update:
 opencode-plugin-update:
     bash modules/core/tools/llm-agents/update_latest_pins.sh
 
+# Bump the herdr and herdr-board inputs to each repo's latest GitHub
+# release tag, then refresh the lock entries. No-op while tags are
+# unchanged; the rebuild that follows builds the new tag.
+herdr-release-update:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flake=flake.nix
+
+    herdr_new="$(curl -fsS https://api.github.com/repos/herdrdev/herdr/releases/latest | jq -r .tag_name)"
+    herdr_old="$(grep -oE 'github:herdrdev/herdr/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
+
+    # Board repo + current pin come from flake.nix itself, so the recipe
+    # follows whichever fork/rev the flake actually pins.
+    board_pin="$(grep -oE 'github:[^"/]+/herdr-board/[^"]+' "$flake" | head -n1 || true)"
+    board_owner="$(echo "$board_pin" | cut -d/ -f1 | cut -d: -f2 || true)"
+    board_old="$(echo "$board_pin" | cut -d/ -f3 || true)"
+
+    # Fork pin (full commit sha): upstream release tracking is meaningless
+    # here; never 404-abort the recipe over it.
+    if [ -z "$board_pin" ]; then
+        echo "herdr-board: no pinned ref in flake.nix; skipping board update"
+    elif echo "$board_old" | grep -qE '^[0-9a-f]{40}$'; then
+        echo "herdr-board: pinned to fork commit $board_old (upstream unmaintained)"
+    else
+        board_new="$(curl -fsS "https://api.github.com/repos/$board_owner/herdr-board/releases/latest" | jq -r .tag_name)"
+
+        # Risky step first: regenerate the vendored skill doc before any
+        # flake.nix edit, so a board failure leaves the tree unedited. Captured
+        # from the currently installed plugin binary, so it may still be the
+        # previous rev until the first rebuild after the bump (the SKILL.md
+        # footer names the source rev; refresh it there too if exactness matters).
+        if [ "$board_new" != "$board_old" ]; then
+            tmp="$(mktemp)"
+            board skill > "$tmp"
+            mv "$tmp" modules/core/tools/llm-agents/herdr-board/SKILL.md
+        fi
+
+        if grep -q 'github:[^"/]*/herdr-board/' "$flake"; then
+            sed -i "s#github:[^\"/]*/herdr-board/[^\"]*#github:$board_owner/herdr-board/$board_new#" "$flake"
+        else
+            sed -i "s#github:[^\"/]*/herdr-board\"#github:$board_owner/herdr-board/$board_new\"#" "$flake"
+        fi
+        if [ "$board_new" != "$board_old" ]; then
+            echo "herdr-board: ${board_old:-<unpinned>} -> $board_new"
+        else
+            echo "herdr-board: already at $board_new"
+        fi
+    fi
+
+    if [ "$herdr_new" != "$herdr_old" ]; then
+        sed -i "s#github:herdrdev/herdr/[^\"]*#github:herdrdev/herdr/$herdr_new#" "$flake"
+        echo "herdr: $herdr_old -> $herdr_new"
+    else
+        echo "herdr: already at $herdr_new"
+    fi
+
+    nix flake update herdr herdr-board
+
+# Update every installed herdr plugin to its pinned-latest version:
+# - release-pinned plugins go to the latest GitHub release tag
+# - flake-pinned plugins (herdr-board) follow the flake.nix tag so the
+#   installed binary, the vendored SKILL.md, and the flake input stay in
+#   lockstep (run herdr-release-update first; it bumps the flake input and
+#   regenerates SKILL.md at the new tag).
+# `herdr plugin update` is NOT used: it tracks the default branch, which
+# would desync the flake-pinned plugins. Reinstall (uninstall + install
+# --ref) runs the plugin's own build step (checksum-verified prebuilt for
+# space-scoped-agents, cargo build for herdr-board).
+herdr-plugin-update:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flake=flake.nix
+    # id|owner/repo|pin mode (release | flake:<grep pattern for the tag>)
+    plugins=(
+      "herdr-space-scoped-agents|ShankyJS/herdr-space-scoped-agents|release"
+      "herdr-board|topher097/herdr-board|flake:github:topher097/herdr-board/[^\"]*"
+    )
+
+    for entry in "${plugins[@]}"; do
+      IFS='|' read -r id repo pin <<<"$entry"
+      case "$pin" in
+        release)
+          new="$(curl -fsS "https://api.github.com/repos/$repo/releases/latest" | jq -r .tag_name)"
+          ;;
+        flake:*)
+          pat=${pin#flake:}
+          new="$(grep -oE "$pat" "$flake" | head -n1 | cut -d/ -f3 || true)"
+          ;;
+      esac
+      if [ -z "$new" ]; then
+        echo "$id: no pin found; skipping"
+        continue
+      fi
+      old="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .version' \
+          "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
+      old_commit="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .source.resolved_commit // ""' \
+          "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
+      ref=$new
+      # A release pin tracks the reported plugin version; a flake pin is a
+      # commit/ref, so compare the installed source commit instead.
+      case "$pin" in
+        release) cmp=${new#v}; current=$old ;;
+        flake:*) cmp=$new; current=$old_commit ;;
+      esac
+
+      # herdr-board's build is a cargo release build; the recipe runs outside
+      # the HM activation hook, so borrow the toolchain from nix per install.
+      install() {
+        nix shell nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#pkg-config \
+          -c herdr plugin install "$repo" --ref "$ref" --yes
+      }
+
+      if [ -z "$old" ]; then
+        echo "$id: not installed; installing ${cmp:0:12}"
+        install
+      elif [ "$cmp" != "$current" ]; then
+        echo "$id: ${current:0:12} -> ${cmp:0:12}"
+        herdr plugin uninstall "$id"
+        install
+      else
+        echo "$id: already at ${cmp:0:12}"
+      fi
+    done
+
+    # Re-assert persisted plugin modes so their views apply immediately
+    # instead of waiting for the first workspace focus after a reinstall.
+    herdr plugin action invoke current --plugin herdr-space-scoped-agents >/dev/null
+    echo "herdr-space-scoped-agents: current mode active"
+
+# Bump the OpenCode input to the latest upstream release tag (repo:
+# anomalyco/opencode) and refresh its lock entry; rebuild afterwards
+opencode-release-update:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    flake=flake.nix
+    # The pinned node_modules hash in default.nix is tag-specific (upstream's
+    # nix/hashes.json can be stale), so refresh it after every tag bump:
+    # seed a fake hash, eval the derivation, and take the got-hash nix
+    # prints on the fixed-output mismatch.
+    mod=modules/core/tools/llm-agents/default.nix
+
+    new="$(curl -fsS https://api.github.com/repos/anomalyco/opencode/releases/latest | jq -r .tag_name)"
+    old="$(grep -oE 'github:anomalyco/opencode/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
+    if [ "$new" != "$old" ]; then
+        sed -i "s#github:anomalyco/opencode/[^\"]*#github:anomalyco/opencode/$new#" "$flake"
+        echo "opencode: $old -> $new"
+        nix flake update opencode
+
+        pin="$(grep -oE 'hash = "sha256-[^"]+"' "$mod" | head -n1)"
+        if [ -z "$pin" ]; then
+            echo "ERROR: no node_modules hash pin found in $mod" >&2
+            exit 1
+        fi
+        fake='sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+        sed -i "s#hash = \"sha256-[^\"]*\"#hash = \"$fake\"#" "$mod"
+        expr="let oc = builtins.getFlake \"github:anomalyco/opencode/$new\"; pkgs = import oc.inputs.nixpkgs { system = builtins.currentSystem; config.allowUnfree = true; }; in pkgs.callPackage (oc + \"/nix/node_modules.nix\") { rev = oc.rev; hash = \"$fake\"; }"
+        if got="$(nix build --impure --no-link --expr "$expr" 2>&1 | grep -oE 'sha256-[A-Za-z0-9+/=]{43,}' | grep -v "$fake" | head -n1)" && [ -n "$got" ]; then
+            sed -i "s#hash = \"$fake\"#hash = \"$got\"#" "$mod"
+            echo "node_modules pin refreshed: $got"
+        else
+            sed -i "s#hash = \"$fake\"#${pin}#" "$mod"
+            echo "ERROR: could not auto-refresh the node_modules hash; set 'hash =' in modules/core/tools/llm-agents/default.nix manually (host builds break until it matches the new tag)" >&2
+            exit 1
+        fi
+    else
+        echo "opencode: already at $new"
+    fi
+
 # Refresh the OmniRoute model catalog (gateway combos included) in
 # modules/core/tools/llm-agents/opencode.json; rebuild afterwards to roll it out
 opencode-models-update:
     bash modules/core/tools/llm-agents/update_omniroute_models.sh
 
 # Update the flake inputs and the nix channel
-update:
+update: opencode-skill-update opencode-plugin-update opencode-release-update herdr-release-update herdr-plugin-update
     sudo nix-channel --update
     sudo nix flake update
 
@@ -276,3 +444,41 @@ gc:
     sudo nix-store --optimise
     sudo nix-collect-garbage --delete-old
     sudo devenv gc
+
+herdr-board:
+    herdr plugin action invoke open-board --plugin herdr-board
+
+# Clear the board for new work: archive every card in the Done column (or
+# every active card with all=1), then run kanban-poll once — its presence
+# policy closes the archived cards' agent panes, so the agents list goes
+# quiet too. Poller/watcher state resets so old rescued_run/retried_run
+# records can't suppress behavior on fresh cards. Blocked/intake cards in
+# Todo survive unless all=1 — archive those by hand if truly dead.
+# New space: create it in the herdr TUI (`n` on the sidebar) afterwards.
+board-clear all="0":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    poll=""
+    for p in "$HOME/.local/bin/kanban-poll" "$HOME/.config/opencode/kanban-poll" \
+             "$PWD/modules/core/tools/llm-agents/kanban-poll"; do
+        [ -x "$p" ] && poll="$p" && break
+    done
+    if [ "{{all}}" = "1" ]; then
+        columns="Done Review In Progress Todo"
+    else
+        columns="Done"
+    fi
+    for col in $columns; do
+        ids=$(board card list --json --column "$col" | jq -r '.[].id')
+        for id in $ids; do
+            board card archive "$id" && echo "archived card $id"
+        done
+    done
+    if [ -n "$poll" ]; then
+        "$poll"
+    else
+        echo "board clear: kanban-poll not found; agent panes stay until poll runs"
+    fi
+    rm -f "$HOME/.local/share/kanban-poll/state.json" \
+          "$HOME/.local/share/kanban-watch/state.json"
+    echo "board clear: $(board card list --json --visibility active | jq length) active cards left"

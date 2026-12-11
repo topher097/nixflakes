@@ -4,4 +4,6 @@
     ./${hostName}
     ./internationalisation
   ];
+
+  services.upower.enable = true;
 }

@@ -10,9 +10,13 @@ let
 
     # Battery present at eval time -> laptop-style host: keep power-profiles module.
     # No battery -> strip every power-profiles-daemon reference from the generated waybar config.
+    # Same pure-eval gate as modules/core/power (forbidden-path error not catchable by tryEval).
     hasBattery =
-        lib.any (x: lib.strings.hasPrefix "BAT" x)
-            (builtins.attrNames (builtins.readDir "/sys/class/power_supply"));
+        let
+            impure = builtins.getEnv "PATH" != "";
+            ps = builtins.tryEval (builtins.attrNames (builtins.readDir "/sys/class/power_supply"));
+        in
+            impure && ps.success && lib.any (x: lib.strings.hasPrefix "BAT" x) ps.value;
 
     baseConfig = builtins.readFile "${configDir}/waybar/config.jsonc";
 

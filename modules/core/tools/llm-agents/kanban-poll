@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""One herdr-board poll cycle: auto-finish, retry/escalate, enforce agent names
+and agent presence (non-archived card = agent visible, archived = absent).
+
+Rules: ~/.config/opencode/herdr-board-orchestration.md ("Poll loop",
+"Escalation rules", "Naming convention", "Agent presence policy"). Matching new
+issues and creating tickets stay manual. Inherited $BOARD_CARD_ID/$BOARD_RUN_ID
+are ignored (not a card), and comments run under `env -u BOARD_RUN_ID` so a
+stale run id cannot claim the card.
+
+Usage: kanban-poll [--dry-run] [--verbose] [--state-file PATH]
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+BOARD = os.environ.get("BOARD_BIN", "board")
+HERDR = os.environ.get("HERDR_BIN", "herdr")
+EVIDENCE = re.compile(r"\bexit 0\b|\bvalidated\b|nix-store -qR", re.I)
+BLOCKED = re.compile(r"^\s*blocked\b", re.I)
+RESERVED = ("kanban-orchestrator", "orchestrator-not-a-card")
+DEFAULT_STATE = "~/.local/share/kanban-poll/state.json"
+AUTO_FINISH_MSG = (
+    "auto-finished: idle + ok outcome + validation evidence; "
+    "authorized by operator"
+)
+TWICE_FAILED_MSG = "failed twice; needs human"
+
+
+class HardError(Exception):
+    pass
+
+
+def run(cmd, check=True):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if check and p.returncode != 0:
+        raise HardError(f"{' '.join(cmd)}: {p.stderr.strip() or p.stdout.strip()}")
+    return p
+
+
+def board_json(*args):
+    return json.loads(run([BOARD, *args, "--json"]).stdout)
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+
+
+def expected_name(card, columns, taken):
+    """Agent name = the card's work description as a herdr slug (<=32 chars).
+
+    Tab/pane labels stay 'card <id>' (see naming phase); a slug collision
+    falls back to card-<id>-<state>, then gives up.
+    """
+    state = slug(columns.get(card["column_id"], "column"))
+    name = slug(card.get("title", ""))[:32].strip("-")
+    for cand in (name, f"card-{card['id']}-{state}"):
+        if cand and cand not in taken and len(cand) <= 32:
+            return cand
+    return None
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, state):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def comment(card_id, body, dry):
+    if not dry:
+        run(["env", "-u", "BOARD_RUN_ID", BOARD, "card", "comment", "add", str(card_id), body])
+
+
+def move(card_id, column, dry):
+    if not dry:
+        run([BOARD, "card", "move", str(card_id), column])
+
+
+def guarded(card_id, fn, *args, **kwargs):
+    """Run a per-card mutation; a transient board/herdr failure logs a warn
+    line and lets the poll cycle continue instead of aborting."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as e:  # printed, never suppressed: the cycle still exits 0
+        print(f"warn card {card_id}: {e}", file=sys.stderr)
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description="one herdr-board poll cycle")
+    ap.add_argument("--dry-run", action="store_true", help="print actions, mutate nothing")
+    ap.add_argument("--verbose", action="store_true", help="print every card's classification")
+    ap.add_argument("--state-file", default=DEFAULT_STATE)
+    args = ap.parse_args()
+    dry = args.dry_run
+    state_path = os.path.expanduser(args.state_file)
+    state = load_state(state_path)
+    state_dirty = False
+    own_session = os.environ.get("OPENCODE_SESSION_ID", "")
+
+    try:
+        columns = {c["id"]: c["name"] for c in board_json("column", "list")}
+        cards = board_json("card", "list", "--visibility", "all")
+        agents = []
+        p = run([HERDR, "agent", "list"], check=False)
+        if p.returncode == 0:
+            try:
+                agents = json.loads(p.stdout)["result"]["agents"]
+            except (ValueError, KeyError):
+                agents = []
+    except HardError as e:
+        print(f"kanban-poll: {e}", file=sys.stderr)
+        return 1
+
+    try:
+        actions = skips = 0
+        sessions = {}  # harness session id -> card id (naming fallback)
+        runs_by_card = {}
+
+        def act(kind, card_id, detail):
+            nonlocal actions
+            actions += 1
+            print(f"{kind} card {card_id}: {detail}")
+
+        def skip(card_id, why):
+            nonlocal skips
+            skips += 1
+            if args.verbose:
+                print(f"skip card {card_id}: {why}")
+
+        for card in cards:
+            cid = card["id"]
+            col = slug(columns.get(card["column_id"], ""))
+            status = card.get("status") or "idle"
+            try:
+                detail = board_json("card", "show", str(cid))
+            except HardError as e:
+                print(f"kanban-poll: {e}", file=sys.stderr)
+                return 1
+            runs = detail.get("runs") or []
+            runs_by_card[cid] = runs
+            if card.get("archived_at"):
+                skip(cid, f"archived ({col}/{status})")
+                continue
+            comments = [c.get("body") or "" for c in detail.get("comments") or []]
+            latest = max(runs, key=lambda r: r["id"]) if runs else None
+            open_run = any(r.get("ended_at") is None for r in runs)
+            outcome = (latest or {}).get("outcome")
+            if card.get("session_id"):
+                sessions[card["session_id"]] = cid
+            if args.verbose:
+                print(
+                    f"card {cid}: state={col} status={status} "
+                    f"run={latest['id'] if latest else '-'} outcome={outcome or '-'} "
+                    f"comments={len(comments)}"
+                )
+
+            # Orchestrator panes inherit card env; their session is never a card.
+            if own_session and card.get("session_id") == own_session:
+                skip(cid, "own session (orchestrator)")
+                continue
+            if status in ("running", "awaiting") or open_run:
+                skip(cid, "open run")
+                continue
+            if col == "done":
+                skip(cid, "done")
+                continue
+
+            # a) operator-authorized auto-finish: idle + latest ok + validation evidence.
+            # Moves straight to Done, bypassing the Review column — authorized by the
+            # operator; do not re-flag this bypass.
+            if status == "idle" and outcome == "ok" and any(EVIDENCE.search(c) for c in comments):
+                if not any(c.startswith("auto-finished:") for c in comments):
+                    guarded(cid, comment, cid, AUTO_FINISH_MSG, dry)
+                guarded(cid, move, cid, "Done", dry)
+                act("auto-finish", cid, f"run {latest['id']} ok + validation evidence -> Done")
+                continue
+
+            # b) failed idle card: one retry max, second fail goes back to a human.
+            if status == "failed" and outcome == "fail":
+                if any(BLOCKED.match(c) for c in comments):
+                    skip(cid, "blocked comment")
+                    continue
+                if col == "todo":
+                    skip(cid, "failed in Todo (intake)")
+                    continue
+                failed = sum(1 for r in runs if r.get("outcome") == "fail")
+                cstate = state.setdefault("cards", {}).setdefault(str(cid), {})
+                if failed >= 2:
+                    if TWICE_FAILED_MSG not in comments:
+                        guarded(cid, comment, cid, TWICE_FAILED_MSG, dry)
+                    guarded(cid, move, cid, "Todo", dry)
+                    act("escalate", cid, f"{failed} failed runs -> Todo ({TWICE_FAILED_MSG})")
+                    continue
+                if cstate.get("retried_run") == latest["id"]:
+                    skip(cid, f"already retried run {latest['id']}; no state change")
+                    continue
+                if not dry:
+                    guarded(cid, run, [BOARD, "card", "run", "retry", str(cid)])
+                act("retry", cid, f"run {latest['id']} failed; re-dispatch #1")
+                cstate["retried_run"] = latest["id"]
+                state_dirty = True
+                continue
+
+            skip(cid, f"{col}/{status} not actionable")
+
+        # c) naming: rename drift. Session-id attribution is primary; the
+        # `card-<id>` name prefix is only a fallback when the agent's session
+        # is unknown, and never claims a card with a recorded session_id.
+        # Expected agent name = the card title as a herdr slug.
+        by_card = []
+        session_ids_by_card = {c["id"]: c.get("session_id") for c in cards}
+        for a in agents:
+            name = a.get("name") or ""
+            if name in RESERVED or name.startswith("sub-"):
+                continue
+            sid = a.get("agent_session", {}).get("value")
+            if own_session and sid == own_session:
+                continue
+            if sid in sessions:
+                cid = sessions[sid]
+            else:
+                m = re.match(r"^card-(\d+)(?:-|$)", name)
+                if not m:
+                    continue
+                cid = int(m.group(1))
+                if session_ids_by_card.get(cid):
+                    continue
+            by_card.append((cid, a, name))
+        cards_by_id = {c["id"]: c for c in cards if not c.get("archived_at")}
+        taken = {a.get("name") for a in agents if a.get("name")}
+        # Tab/pane labels: 'card <id>'. Fetch once so renames only fire on drift.
+        tab_labels = {}
+        ws_out = run([HERDR, "workspace", "list"], check=False)
+        if ws_out.returncode == 0:
+            try:
+                for w in json.loads(ws_out.stdout)["result"]["workspaces"]:
+                    t = run([HERDR, "tab", "list", "--workspace", w["workspace_id"]], check=False)
+                    if t.returncode == 0:
+                        for x in json.loads(t.stdout)["result"]["tabs"]:
+                            tab_labels[x["tab_id"]] = x["label"]
+            except (ValueError, KeyError, TypeError, StopIteration):
+                tab_labels = {}
+        for cid, agent, name in sorted(by_card, key=lambda x: x[0]):
+            card = cards_by_id.get(cid)
+            if not card or card.get("session_id") == own_session:
+                skip(cid, "agent for unknown/archived/orchestrator card")
+                continue
+            want = expected_name(card, columns, taken - {name})
+            if not want or want == name:
+                continue
+            if dry:
+                act("rename", cid, f"{agent['pane_id']} {name} -> {want} (dry-run)")
+                continue
+            try:
+                p = run([HERDR, "agent", "rename", agent["pane_id"], want], check=False)
+                if p.returncode != 0:
+                    fallback = f"card-{cid}-{slug(columns.get(card['column_id'], ''))}"
+                    if len(fallback) > 32:
+                        continue
+                    p = run([HERDR, "agent", "rename", agent["pane_id"], fallback], check=False)
+                    if p.returncode != 0:
+                        print(f"warn card {cid}: agent rename fallback failed", file=sys.stderr)
+                        continue
+                    want = fallback
+                taken.discard(name)
+                taken.add(want)
+                act("rename", cid, f"{agent['pane_id']} {name} -> {want}")
+                # Tab + pane label: 'card <id>' (agent name carries the description).
+                label = f"card {cid}"
+                tab_id = agent.get("tab_id")
+                if tab_id and tab_labels.get(tab_id) != label:
+                    run([HERDR, "tab", "rename", tab_id, label], check=False)
+                    tab_labels[tab_id] = label
+                    act("relabel", cid, f"tab {tab_id} -> {label}")
+                run([HERDR, "pane", "rename", agent["pane_id"], label], check=False)
+            except Exception as e:  # transient herdr error: warn and keep the loop
+                print(f"warn card {cid}: {e}", file=sys.stderr)
+                continue
+
+        # d) agent presence: non-archived card => agent pane visible; archived => absent.
+        # Card sessions persist in opencode's DB after their pane dies, so a missing
+        # pane is rescued by resuming the recorded conversation (board-native).
+        live = {
+            a["agent_session"]["value"]: a
+            for a in agents
+            if a.get("pane_id") and a.get("agent_session", {}).get("value")
+        }
+        active_sessions = {
+            c["session_id"] for c in cards if c.get("session_id") and not c.get("archived_at")
+        }
+        # Protect non-archived cards' run sessions too: an archived card's stale
+        # run session must never close a live non-archived agent's pane.
+        for c in cards:
+            if not c.get("archived_at"):
+                active_sessions |= {
+                    r["session_id"]
+                    for r in runs_by_card.get(c["id"], [])
+                    if r.get("session_id")
+                }
+
+        rescues = closes = 0
+        closed_panes = set()
+
+        for card in sorted(cards, key=lambda c: c["id"]):
+            cid = card["id"]
+            if card.get("archived_at"):
+                continue
+            if own_session and card.get("session_id") == own_session:
+                continue
+            runs = runs_by_card.get(cid) or []
+            recorded = [r for r in runs if r.get("session_id")]
+            if not recorded:
+                continue
+            latest = max(recorded, key=lambda r: r["id"])
+            sid, rid = latest["session_id"], latest["id"]
+            if own_session and sid == own_session:
+                continue
+            if sid in live:
+                continue
+            if card.get("status") in ("running", "awaiting") or any(
+                r.get("ended_at") is None for r in runs
+            ):
+                skip(cid, f"open run; not rescuing run {rid}")
+                continue
+            cstate = state.setdefault("cards", {}).setdefault(str(cid), {})
+            if cstate.get("rescued_run") == rid:
+                skip(cid, f"already rescued run {rid}; no state change")
+                continue
+            if dry:
+                rescues += 1
+                print(f"rescue card {cid}: would run focus run {rid}")
+                continue
+            p = guarded(cid, run, [BOARD, "card", "run", "focus", str(cid), str(rid), "--json"], check=False)
+            try:
+                res = json.loads(p.stdout) if p.returncode == 0 else {}
+            except ValueError:
+                res = {}
+            # Refused focus (no recorded conversation id, resume unsupported): record
+            # the reason and leave the run for the next cycle; never force.
+            if not res.get("action"):
+                print(
+                    f"rescue card {cid}: focus run {rid} refused: "
+                    f"{p.stderr.strip() or p.stdout.strip()}",
+                    file=sys.stderr,
+                )
+                skip(cid, f"focus run {rid} refused")
+                continue
+            cstate["rescued_run"] = rid
+            state_dirty = True
+            rescues += 1
+            print(f"rescue card {cid}: run {rid} {res['action']} pane {res.get('pane_id', '?')}")
+
+        for card in sorted(cards, key=lambda c: c["id"]):
+            if not card.get("archived_at"):
+                continue
+            cid = card["id"]
+            runs = runs_by_card.get(cid) or []
+            sids = {card["session_id"]} if card.get("session_id") else set()
+            sids |= {r["session_id"] for r in runs if r.get("session_id")}
+            sids -= active_sessions
+            if own_session:
+                sids.discard(own_session)
+            for sid in sorted(sids):
+                agent = live.get(sid)
+                pane = (agent or {}).get("pane_id")
+                if not pane or pane in closed_panes:
+                    continue
+                if dry:
+                    closes += 1
+                    closed_panes.add(pane)
+                    print(f"close card {cid}: would close pane {pane} (dry-run)")
+                    continue
+                p = run([HERDR, "pane", "close", pane], check=False)
+                if p.returncode != 0:
+                    continue
+                closed_panes.add(pane)
+                closes += 1
+                print(f"close card {cid}: closed pane {pane} (archived)")
+
+        if state_dirty and not dry:
+            save_state(state_path, state)
+        print(
+            f"poll: {len(cards)} cards, {actions} actions, {skips} skips, "
+            f"{rescues} rescues, {closes} closes"
+        )
+        return 0
+    finally:
+        # Persist partial progress even when a cycle errors out mid-loop.
+        if state_dirty and not dry:
+            save_state(state_path, state)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

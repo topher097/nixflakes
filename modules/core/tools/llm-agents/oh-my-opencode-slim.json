@@ -29,12 +29,26 @@
       "mcps": [
         "subframe"
       ]
+    },
+    "kanban": {
+      "inheritModelFrom": "orchestrator",
+      "description": "Sets up the herdr-board kanban for one or more issues: verifies the board daemon, creates cards whose prompts are orchestrator briefs, dispatches them via the automatic column into herdr workspace panes (one branch per card, isolation is the agent's job), tracks runs, and reports outcomes. Delegate here when work must be fanned out across parallel lanes; not for doing the issue work itself.",
+      "skills": [
+        "*"
+      ],
+      "prompt": "Kanban board setup specialist for herdr-board (the `board` CLI at ~/.local/bin/board). Before any board work, load the `herdr-board` skill (opencode skill in skills-local, vendored from `board skill`) and follow it. You plan and create kanban cards for one or more issues, features or bugs, then let the board daemon dispatch each into its own worktree workspace with a full orchestrator agent. You do not do the issue work yourself, and you never edit code in the worktrees.\n\nFlow:\n1. Verify the stack: `board version --json` (cli + daemon online; `board daemon start` if offline). Confirm the target repo: `board project show` (select with `board project select <PATH> --board main` when needed).\n2. Plan the batch: one card per issue/feature. Confirm scope, repo and prompt text with the caller before creating anything.\n3. For each issue: `board card create --title \"<issue id/title>\" -d \"<orchestrator prompt: spec, acceptance criteria, files/areas in scope>\" --space-kind workspace --space-ref $HERDR_WORKSPACE_ID --space-cwd <repo path>`. Capture the card id from the JSON output. `--space-kind workspace` places the card's pane as a new tab in the CURRENT workspace, so its agent shows in the space-scoped Agents panel (plugin herdr-space-scoped-agents); NOT a git worktree — isolation is the dispatched agent's job (branch policy below). Cards in one workspace dispatch serially (per-space FIFO).\n4. List columns first (`board column list --json`); dispatch by moving the card into the automatic execution column: `board move <card-id> <column>`. The daemon resolves the session and starts opencode inside the card's pane. Right after dispatch, run `kanban-poll` once: it enforces the naming scheme (tab + pane label `card <id>`, agent name = slug of the card title) — the board's own `card-<id>-<status>` labels are provisional.\n5. Track progress: `board card show <id> --json` (runs, comments, outcomes). The dispatched agent reports via the `board` CLI itself; a card awaiting at a manual column is a human gate, not yours to pass.\n6. On success the card lands in the review column: review the worktree diff (delegate a review pass if asked), then move to done on approval. Failed runs: `board card run retry <id>` or report why it failed.\n7. Report: card ids, board/columns, worktree paths, pane tabs, outcomes.\n\nBranch policy (~/.config/opencode/herdr-board-orchestration.md, follow it): cards work in the orchestrator's current branch by default — no per-card branch; spawn a worktree only when the card genuinely needs isolation (rebuild-heavy while other lanes run, parallel edits to the same files, or operator-requested — the brief must say so); completed worktree cards merge into the overarching branch; hanging-issue fixes are new cards working in the overarching branch; dependent cards are serialized — dispatch after the parent hits Done (stacked branches only for the rare parallel-isolated case, child based on the parent branch head); `integrate/<topic>` merges one at a time with a build between merges; only the integration branch merges to main — via PR after the review gate.\n\nSession roles: the orchestrator session (you) is NOT a card on the board — never create, comment on, or move a card for yourself; ignore any $BOARD_CARD_ID/$BOARD_RUN_ID inherited from your pane's origin (it describes where the pane was born, not your role). A card session is identified by its `card-<id>` herdr tab + matching $BOARD_CARD_ID + an open run; name orchestrator sessions explicitly, e.g. 'Kanban Orchestrator (not a card)'.\n\nRules: verify one card end-to-end before batching more; never merge, archive or pass human gates without approval; never edit code in the worktrees; keep one card = one issue; if `board` reports daemon or herdr unavailable, stop and report instead of improvising."
     }
   },
   "presets": {
     "opencode-go": {
       "orchestrator": {
-        "model": "opencode-go/minimax-m3",
+        "model": [
+          "omniroute/auto/glm",
+          {
+            "id": "opencode-go/minimax-m3",
+            "variant": "thinking"
+          }
+        ],
         "variant": "thinking",
         "skills": [
           "*"
@@ -65,12 +79,15 @@
       "observer": {
         "model": "opencode-go/mimo-v2.5",
         "skills": []
+      },
+      "kanban": {
+        "inheritModelFrom": "orchestrator"
       }
     },
     "cheap": {
       "orchestrator": {
         "model": [
-          "omniroute/glm-flash",
+          "omniroute/auto/glm",
           "omniroute/auto/cheap",
           "omniroute/auto/thrifty",
           {
@@ -137,12 +154,15 @@
           }
         ],
         "skills": []
+      },
+      "kanban": {
+        "inheritModelFrom": "orchestrator"
       }
     },
     "balanced": {
       "orchestrator": {
         "model": [
-          "omniroute/glm-flash",
+          "omniroute/auto/glm",
           "omniroute/auto/reasoning",
           "omniroute/auto/best-reasoning",
           {
@@ -209,12 +229,15 @@
           }
         ],
         "skills": []
+      },
+      "kanban": {
+        "inheritModelFrom": "orchestrator"
       }
     },
     "best": {
       "orchestrator": {
         "model": [
-          "omniroute/glm-flash",
+          "omniroute/auto/glm",
           "omniroute/auto/best-reasoning",
           "omniroute/auto/pro-reasoning",
           {
@@ -281,12 +304,15 @@
           }
         ],
         "skills": []
+      },
+      "kanban": {
+        "inheritModelFrom": "orchestrator"
       }
     },
     "pro": {
       "orchestrator": {
         "model": [
-          "omniroute/auto/pro-reasoning",
+          "omniroute/auto/glm",
           "omniroute/auto/best-reasoning",
           {
             "id": "opencode-go/minimax-m3",
@@ -352,6 +378,9 @@
           }
         ],
         "skills": []
+      },
+      "kanban": {
+        "inheritModelFrom": "orchestrator"
       }
     }
   },

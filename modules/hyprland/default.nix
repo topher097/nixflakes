@@ -8,7 +8,7 @@
 }:
 {
   imports = [
-    hyprland.nixosModules.default
+    # Hyprland flake dropped its NixOS module; nixpkgs programs.hyprland below.
     ./config.nix
   ];
 

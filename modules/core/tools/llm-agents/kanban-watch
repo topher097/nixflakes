@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""herdr-board watcher: observe and report board transitions; acting stays in
+kanban-poll, which this invokes once per cycle (the watcher never mutates the
+board itself).
+
+One cycle = snapshot (board card list / column list / herdr agent list via
+subprocess) -> diff against the previous snapshot in
+~/.local/share/kanban-watch/state.json -> one line per TRANSITION:
+card created / archived / state moved / status changed / run outcome changed /
+agent pane appeared or vanished (session-keyed). Steady state prints nothing
+but the summary line. New and archived cards are discovered each cycle; no
+card lists are ever configured.
+
+Usage: kanban-watch [--interval SECONDS] [--once] [--json] [--quiet]
+                    [--state-file PATH]
+"""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+
+BOARD = os.environ.get("BOARD_BIN", "board")
+HERDR = os.environ.get("HERDR_BIN", "herdr")
+POLLER = os.environ.get("KANBAN_POLL_BIN", "kanban-poll")
+DEFAULT_STATE = "~/.local/share/kanban-watch/state.json"
+
+
+class SnapshotError(Exception):
+    pass
+
+
+def run(cmd):
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise SnapshotError(
+            f"{' '.join(cmd)}: {p.stderr.strip() or p.stdout.strip()}"
+        )
+    return p.stdout
+
+
+def snapshot():
+    """One full read-only snapshot; raises SnapshotError on any tool failure."""
+    columns = {c["id"]: c["name"] for c in json.loads(run([BOARD, "column", "list", "--json"]))}
+    cards = json.loads(run([BOARD, "card", "list", "--visibility", "all", "--json"]))
+    agents = []
+    try:
+        agents = json.loads(run([HERDR, "agent", "list"]))["result"]["agents"]
+    except SnapshotError as e:
+        print(f"warn: herdr agent list failed: {e}", file=sys.stderr)
+    except (ValueError, KeyError, TypeError):
+        agents = []
+    return columns, cards, agents
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, state):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(state, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def latest_run(card_id):
+    """(run_id, outcome) of the card's latest run, or (None, None)."""
+    detail = json.loads(run([BOARD, "card", "show", str(card_id), "--json"]))
+    runs = detail.get("runs") or []
+    latest = max(runs, key=lambda r: r["id"]) if runs else None
+    if not latest:
+        return None, None
+    return latest["id"], latest.get("outcome")
+
+
+def cycle(args):
+    """Diff one snapshot against state; print transitions; return count."""
+    started = time.monotonic()
+    state_path = os.path.expanduser(args.state_file)
+    state = load_state(state_path)
+    prev_cards = state.get("cards", {})
+    prev_agents = state.get("agents", {})
+
+    columns, cards, agents = snapshot()
+    cur_cards = {}
+    transitions = []
+
+    def emit(kind, **kw):
+        transitions.append({"kind": kind, **kw})
+
+    for card in sorted(cards, key=lambda c: c["id"]):
+        cid = str(card["id"])
+        col = columns.get(card["column_id"], "?")
+        status = card.get("status") or "idle"
+        rid, outcome = latest_run(card["id"])
+        cur_cards[cid] = {
+            "column": col,
+            "status": status,
+            "run": rid,
+            "outcome": outcome,
+            "archived": bool(card.get("archived_at")),
+            "title": card.get("title") or "",
+        }
+        prev = prev_cards.get(cid)
+        if prev is None:
+            emit(
+                "created",
+                card=int(cid),
+                detail=cur_cards[cid]["title"],
+                column=col,
+                archived=cur_cards[cid]["archived"],
+            )
+        else:
+            if prev.get("archived") != cur_cards[cid]["archived"]:
+                emit("archived" if cur_cards[cid]["archived"] else "unarchived", card=int(cid))
+            if prev.get("column") != col:
+                emit("moved", card=int(cid), frm=prev.get("column"), to=col)
+            if prev.get("status") != status:
+                emit("status", card=int(cid), frm=prev.get("status"), to=status)
+            if (prev.get("run"), prev.get("outcome")) != (rid, outcome):
+                emit("outcome", card=int(cid), run=rid, outcome=outcome)
+
+    cur_agents = {}
+    for a in agents:
+        sid = (a.get("agent_session") or {}).get("value")
+        if not sid:
+            continue
+        cur_agents[sid] = {
+            "name": a.get("name") or "",
+            "pane": a.get("pane_id"),
+        }
+    for sid in sorted(set(prev_agents) | set(cur_agents)):
+        prev, cur = prev_agents.get(sid), cur_agents.get(sid)
+        if cur and not prev:
+            emit("agent_up", session=sid, name=cur["name"], pane=cur["pane"])
+        elif prev and not cur:
+            emit("agent_down", session=sid, name=prev.get("name"))
+
+    quiet = args.quiet and not prev_cards
+    for t in transitions:
+        if args.json:
+            print(json.dumps(t, sort_keys=True))
+        elif not quiet:
+            print(format_transition(t))
+    state = {"cards": cur_cards, "agents": cur_agents}
+    save_state(state_path, state)
+    elapsed = time.monotonic() - started
+    print(
+        f"watch: {len(cards)} cards, {len(transitions)} transitions, "
+        f"{elapsed:.1f}s"
+    )
+    return 0
+
+
+def format_transition(t):
+    kind = t["kind"]
+    if kind.startswith("agent_"):
+        up = kind == "agent_up"
+        name = t.get("name") or t["session"]
+        return f"agent {'up' if up else 'down'}: {name} (session {t['session'][:8]})"
+    line = f"{kind} card {t['card']}"
+    if t.get("detail"):
+        line += f": {t['detail']}"
+    if t.get("frm") or t.get("to"):
+        line += f": {t.get('frm')} -> {t.get('to')}"
+    if t.get("outcome") is not None:
+        line += f": run {t.get('run')} -> {t['outcome']}"
+    if t.get("archived"):
+        line += " (archived)"
+    return line
+
+
+def main():
+    ap = argparse.ArgumentParser(description="observe herdr-board transitions")
+    ap.add_argument("--interval", type=float, default=60,
+                    help="seconds between cycles in continuous mode (default 60)")
+    ap.add_argument("--once", action="store_true", help="single cycle, then exit")
+    ap.add_argument("--json", action="store_true", help="transitions as JSON lines")
+    ap.add_argument("--quiet", action="store_true",
+                    help="first-ever run records the baseline silently")
+    ap.add_argument("--state-file", default=DEFAULT_STATE)
+    args = ap.parse_args()
+
+    while True:
+        try:
+            rc = cycle(args)
+        except SnapshotError as e:
+            print(f"kanban-watch: {e}", file=sys.stderr)
+            rc = 1
+        except (ValueError, KeyError, TypeError, OSError) as e:
+            print(f"kanban-watch: {e}", file=sys.stderr)
+            rc = 1
+
+        poll_rc = 0
+        try:
+            # Acting stays in kanban-poll; the watcher only triggers it.
+            # Non-zero poller status exits --once but never kills a loop.
+            poll_rc = subprocess.run([POLLER]).returncode
+            if poll_rc != 0:
+                print(f"warn: kanban-poll exited {poll_rc}", file=sys.stderr)
+        except OSError as e:
+            print(f"warn: kanban-poll not runnable: {e}", file=sys.stderr)
+            poll_rc = 1
+
+        # Loop mode keeps running through transient errors (visible on stderr);
+        # only --once propagates the exit status.
+        if args.once:
+            return rc if rc != 0 else poll_rc
+        time.sleep(args.interval)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
