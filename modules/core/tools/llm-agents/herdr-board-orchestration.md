@@ -22,13 +22,15 @@ and automates the mechanical part of the loop above:
 
 - **Auto-finish**: `idle` card, latest run outcome `ok`, and validation evidence
   (`exit 0` / `validated` / `nix-store -qR`) in a comment → comment
-  `auto-finished: …` and move to `Done` (operator-authorized).
+  `auto-finished: …` and move to `Done` (operator-authorized: bypasses the
+  Review column by design — do not re-flag).
 - **Failures**: first fail → `board card run retry`; second fail → move to
   `Todo` + `failed twice; needs human` comment. A state file
   (`~/.local/share/kanban-poll/state.json`) stops it re-retrying the same failed
   run across cycles. Cards with a `blocked:` comment are never dispatched.
-- **Naming**: renames each card agent to `card-<id>-<state>-<status>` when the
-  agent name drifted from the card's column/run state.
+- **Naming**: renames each card agent (matched by `card-<id>` name prefix or
+  its recorded session id) when the agent name drifted from the card title's
+  herdr slug.
 - **Presence**: see "Agent presence policy" below — rescues missing card agents
   and closes agents of archived cards.
 

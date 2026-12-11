@@ -256,18 +256,42 @@ herdr-release-update:
     herdr_new="$(curl -fsS https://api.github.com/repos/herdrdev/herdr/releases/latest | jq -r .tag_name)"
     herdr_old="$(grep -oE 'github:herdrdev/herdr/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
 
-    board_new="$(curl -fsS https://api.github.com/repos/nelsonPires5/herdr-board/releases/latest | jq -r .tag_name)"
-    board_old="$(grep -oE 'github:nelsonPires5/herdr-board/[^"]*' "$flake" | head -n1 | cut -d/ -f3 || true)"
+    # Board repo + current pin come from flake.nix itself, so the recipe
+    # follows whichever fork/rev the flake actually pins.
+    board_pin="$(grep -oE 'github:[^"/]+/herdr-board/[^"]+' "$flake" | head -n1 || true)"
+    board_owner="$(echo "$board_pin" | cut -d/ -f1 | cut -d: -f2 || true)"
+    board_old="$(echo "$board_pin" | cut -d/ -f3 || true)"
 
-    # Risky step first: regenerate the vendored skill doc before any
-    # flake.nix edit, so a board failure leaves the tree unedited. Captured
-    # from the currently installed plugin binary, so it may still be the
-    # previous rev until the first rebuild after the bump (the SKILL.md
-    # footer names the source rev; refresh it there too if exactness matters).
-    if [ "$board_new" != "$board_old" ]; then
-        tmp="$(mktemp)"
-        board skill > "$tmp"
-        mv "$tmp" modules/core/tools/llm-agents/herdr-board/SKILL.md
+    # Fork pin (full commit sha): upstream release tracking is meaningless
+    # here; never 404-abort the recipe over it.
+    if [ -z "$board_pin" ]; then
+        echo "herdr-board: no pinned ref in flake.nix; skipping board update"
+    elif echo "$board_old" | grep -qE '^[0-9a-f]{40}$'; then
+        echo "herdr-board: pinned to fork commit $board_old (upstream unmaintained)"
+    else
+        board_new="$(curl -fsS "https://api.github.com/repos/$board_owner/herdr-board/releases/latest" | jq -r .tag_name)"
+
+        # Risky step first: regenerate the vendored skill doc before any
+        # flake.nix edit, so a board failure leaves the tree unedited. Captured
+        # from the currently installed plugin binary, so it may still be the
+        # previous rev until the first rebuild after the bump (the SKILL.md
+        # footer names the source rev; refresh it there too if exactness matters).
+        if [ "$board_new" != "$board_old" ]; then
+            tmp="$(mktemp)"
+            board skill > "$tmp"
+            mv "$tmp" modules/core/tools/llm-agents/herdr-board/SKILL.md
+        fi
+
+        if grep -q 'github:[^"/]*/herdr-board/' "$flake"; then
+            sed -i "s#github:[^\"/]*/herdr-board/[^\"]*#github:$board_owner/herdr-board/$board_new#" "$flake"
+        else
+            sed -i "s#github:[^\"/]*/herdr-board\"#github:$board_owner/herdr-board/$board_new\"#" "$flake"
+        fi
+        if [ "$board_new" != "$board_old" ]; then
+            echo "herdr-board: ${board_old:-<unpinned>} -> $board_new"
+        else
+            echo "herdr-board: already at $board_new"
+        fi
     fi
 
     if [ "$herdr_new" != "$herdr_old" ]; then
@@ -275,17 +299,6 @@ herdr-release-update:
         echo "herdr: $herdr_old -> $herdr_new"
     else
         echo "herdr: already at $herdr_new"
-    fi
-
-    if [ "$board_new" != "$board_old" ]; then
-        if grep -q 'github:nelsonPires5/herdr-board/' "$flake"; then
-            sed -i "s#github:nelsonPires5/herdr-board/[^\"]*#github:nelsonPires5/herdr-board/$board_new#" "$flake"
-        else
-            sed -i "s#github:nelsonPires5/herdr-board\"#github:nelsonPires5/herdr-board/$board_new\"#" "$flake"
-        fi
-        echo "herdr-board: ${board_old:-<unpinned>} -> $board_new"
-    else
-        echo "herdr-board: already at $board_new"
     fi
 
     nix flake update herdr herdr-board
