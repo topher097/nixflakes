@@ -10,9 +10,15 @@
   # You can change versions, add patches, set compilation flags, anything really.
   # https://nixos.wiki/wiki/Overlays
   modifications = final: prev: {
-    # example = prev.example.overrideAttrs (oldAttrs: rec {
-    # ...
-    # });
+    # Upstream (26.05) fetches steamcmd only from web.archive.org, which
+    # rate-limits with HTTP 429 and breaks the whole rebuild. Valve's live
+    # CDN still serves the identical file (hash verified), so fetch direct.
+    steamcmd = prev.steamcmd.overrideAttrs (old: {
+      src = prev.fetchurl {
+        url = "https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz";
+        hash = old.src.outputHash or "sha256-zr8ARr/QjPRdprwJSuR6o56/QVXl7eQTc7V5uPEHHnw=";
+      };
+    });
   };
 
   # When applied, the unstable nixpkgs set (declared in the flake attrs) will
