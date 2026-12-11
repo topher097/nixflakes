@@ -111,11 +111,6 @@ in
       # One-shot board poll (see the runbook's "Poller script"): auto-finish,
       # retry/escalate failed runs, enforce card-<id>-<state>-<status> names.
       ".local/bin/kanban-poll".source = ./kanban-poll;
-      # agentscope herdr plugin: agents panel scoped to the viewed repo, not the
-      # viewed workspace (repo-token agent.view filter; startup hook re-tags
-      # panes and re-applies the view on server start). Link once with
-      # `herdr plugin link ~/.config/herdr/plugins/agentscope`.
-      ".config/herdr/plugins/agentscope".source = ./herdr-agent-scope;
       # herdr-board skill, vendored from `board skill` at the pinned plugin
       # rev (see ./herdr-board/SKILL.md footer). skills-local because
       # agent-skills rsyncs ~/.config/opencode/skills with --delete.
