@@ -28,7 +28,7 @@ let
       };
       ocNodeModules = ocPkgs.callPackage (inputs.opencode + "/nix/node_modules.nix") {
         rev = inputs.opencode.rev;
-        hash = "sha256-a/ywqCM2zDe9l/otOtD+sap5uxYa3DjOotpPiZeEXp4=";
+        hash = "sha256-DnYqeOBQPbAoC2X6xAHTzvKLSrX3ns3y6Asi9fpJAu8=";
       };
     in
     ocPkgs.callPackage (inputs.opencode + "/nix/opencode.nix") {

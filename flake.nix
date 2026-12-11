@@ -145,7 +145,7 @@
     # exposes packages.<system>.opencode. Bump the tag when a new release
     # ships, then `nix flake update opencode`.
     opencode = {
-      url = "github:anomalyco/opencode/v2.5.0";
+      url = "github:anomalyco/opencode/v2.5.1";
     };
 
     # Rex — terminal multiplexer by Superlogical. Not in nixpkgs; ships an
