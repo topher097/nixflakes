@@ -134,23 +134,28 @@ pane-binding errors from stray panes — card 1's `spawn failed: w4:pN not
 found`). herdr-board serializes same-workspace cards anyway, so a shared
 worktree buys nothing but that queueing.
 
-- **One card = one branch.** First commit on a card: `git switch -c
-  <card-branch-slug>`. Commit only to your own card's branch, never another's.
+- **Default: cards work in the orchestrator's current branch.** No per-card
+  branch, no worktree unless the work needs isolation. Worktree spawned ONLY
+  when: the card rebuilds heavily while other lanes run, parallel cards edit
+  the same files, or the operator's brief says so. Completed worktree cards
+  merge into the overarching branch once their card hits Done.
+- **Hanging-issue fixes = new cards working in the overarching branch** (not
+  branches off branches). After review finds hanging issues, file fresh cards;
+  they fix directly on the overarching branch; main merges happen via PR
+  after review.
+- **Stacked branches stay for the rare parallel-isolated case only** (two
+  genuinely isolated lanes that must build on each other): child dispatches
+  only after the parent hits Done, child branch based on parent branch head.
 - **Isolation is the agent's job, not the board's.** `new-workspace` is a herdr
-  pane container, NOT a git worktree — no checkout happens. When a card truly
-  needs its own checkout (it rebuilds against a tree others touch), the agent
-  runs `herdr worktree create --branch <slug>` itself; otherwise one branch in
-  the shared checkout is enough.
-- **Dependent cards: stack, never share.** A card that builds on another's
-  work dispatches only after the parent hits Done, and its branch is based on
-  the parent branch head (inherits unpushed work). Never run dependent cards in
-  parallel waiting on a blocked flag.
-- **Exception — serialized same-diff pairs:** implementer + reviewer or a fix
-  extending another card's diff (card 4 extending card 5) may deliberately
-  share a worktree, because they run serialized by design.
-- **Integration branch merges one at a time.** Card branches merge into
+  pane container, NOT a git worktree — no checkout happens. When a card needs
+  its own checkout, the agent runs `herdr worktree create --branch <slug>`
+  itself; its brief must say so.
+- **Serialized same-diff pairs:** implementer + reviewer or a fix extending
+  another card's diff (card 4 extending card 5) may deliberately share a
+  worktree, because they run serialized by design.
+- **Integration branch merges one at a time.** Worktree branches merge into
   `integrate/<topic>` individually, with a build run between merges. Only the
-  integration branch merges to main, after the Review gate.
+  integration branch merges to main — via PR, after the Review gate.
 - Nix note: eval checks are cheap in any checkout; only rebuild-running cards
   justify a separate worktree.
 
