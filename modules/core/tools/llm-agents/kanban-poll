@@ -51,12 +51,16 @@ def slug(text):
 
 
 def expected_name(card, columns, taken):
+    """Agent name = the card's work description as a herdr slug (<=32 chars).
+
+    Tab/pane labels stay 'card <id>' (see naming phase); a slug collision
+    falls back to card-<id>-<state>, then gives up.
+    """
     state = slug(columns.get(card["column_id"], "column"))
-    status = slug(card.get("status") or "idle")
-    # 32-char herdr limit; a collision falls back to the slug-only form.
-    for name in (f"card-{card['id']}-{state}-{status}", f"card-{card['id']}-{state}"):
-        if len(name) <= 32 and name not in taken:
-            return name
+    name = slug(card.get("title", ""))[:32].strip("-")
+    for cand in (name, f"card-{card['id']}-{state}"):
+        if cand and cand not in taken and len(cand) <= 32:
+            return cand
     return None
 
 
@@ -221,6 +225,18 @@ def main():
         by_card.append((cid, a, name))
     cards_by_id = {c["id"]: c for c in cards if not c.get("archived_at")}
     taken = {a.get("name") for a in agents if a.get("name")}
+    # Tab/pane labels: 'card <id>'. Fetch once so renames only fire on drift.
+    tab_labels = {}
+    ws_out = run([HERDR, "workspace", "list"], check=False)
+    if ws_out.returncode == 0:
+        try:
+            for w in json.loads(ws_out.stdout)["result"]["workspaces"]:
+                t = run([HERDR, "tab", "list", "--workspace", w["workspace_id"]], check=False)
+                if t.returncode == 0:
+                    for x in json.loads(t.stdout)["result"]["tabs"]:
+                        tab_labels[x["tab_id"]] = x["label"]
+        except (ValueError, KeyError, TypeError, StopIteration):
+            tab_labels = {}
     for cid, agent, name in sorted(by_card, key=lambda x: x[0]):
         card = cards_by_id.get(cid)
         if not card or card.get("session_id") == own_session:
@@ -244,6 +260,14 @@ def main():
         taken.discard(name)
         taken.add(want)
         act("rename", cid, f"{agent['pane_id']} {name} -> {want}")
+        # Tab + pane label: 'card <id>' (agent name carries the description).
+        label = f"card {cid}"
+        tab_id = agent.get("tab_id")
+        if tab_id and tab_labels.get(tab_id) != label:
+            run([HERDR, "tab", "rename", tab_id, label], check=False)
+            tab_labels[tab_id] = label
+            act("relabel", cid, f"tab {tab_id} -> {label}")
+        run([HERDR, "pane", "rename", agent["pane_id"], label], check=False)
 
     # d) agent presence: non-archived card => agent pane visible; archived => absent.
     # Card sessions persist in opencode's DB after their pane dies, so a missing

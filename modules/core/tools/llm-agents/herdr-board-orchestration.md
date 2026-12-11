@@ -180,18 +180,14 @@ once at dispatch and never updates it (observed: card-2 stuck at
 | Surface | Orchestrator | Card |
 | --- | --- | --- |
 | opencode session title | "Kanban Orchestrator (not a card)" | "Card <id>: <short description>" |
-| workspace label | "Kanban Orchestrator" (+ "(not a card)" for pane-origin workspaces) | card branch slug |
-| tab/pane label | same as workspace | same as workspace |
-| agent `name` | `kanban-orchestrator` / `orchestrator-not-a-card` | `card-<id>-<state>-<status>` |
+| workspace label | "Kanban Orchestrator" (+ "(not a card)" for pane-origin workspaces) | — (cards live in the current workspace) |
+| tab + pane label | same as workspace | `card <id>` |
+| agent `name` | `kanban-orchestrator` / `orchestrator-not-a-card` | slug of the card title (<=32 chars) |
 
-For cards, `state` = board column (todo / in-progress / review / done) and
-`status` = run state (idle / running / awaiting / failed), e.g.
-`card-2-review-idle`, `card-5-done-idle`, `card-6-todo-blocked`. On every
-column move or run-state change the kanban agent renames the card's agent
-(`herdr agent rename <pane-id> <name>`) and, when the card leaves a
-workspace worth renaming, the workspace (`herdr workspace rename <wid>
-<label>`). Agent names must stay lowercase and unique — fall back to the
-slug-only form (`card-<id>-review`) on a collision.
+Cards: the tab and pane label carry only `card <id>`; the AGENT name (left
+panel) carries the work description as a lowercase herdr slug (spaces → `-`,
+truncated to 32; collision falls back to `card-<id>-<state>`, then skips).
+The kanban poller renames on every state change and relabels drifted tabs.
 
 The orchestrator's workspace label is reserved: no card may be dispatched
 into a workspace labelled "Kanban Orchestrator", and the kanban agent
