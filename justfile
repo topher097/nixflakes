@@ -253,31 +253,39 @@ herdr-release-update:
     set -euo pipefail
     flake=flake.nix
 
-    new="$(curl -fsS https://api.github.com/repos/herdrdev/herdr/releases/latest | jq -r .tag_name)"
-    old="$(grep -oE 'github:herdrdev/herdr/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
-    if [ "$new" != "$old" ]; then
-        sed -i "s#github:herdrdev/herdr/[^\"]*#github:herdrdev/herdr/$new#" "$flake"
-        echo "herdr: $old -> $new"
-    else
-        echo "herdr: already at $new"
+    herdr_new="$(curl -fsS https://api.github.com/repos/herdrdev/herdr/releases/latest | jq -r .tag_name)"
+    herdr_old="$(grep -oE 'github:herdrdev/herdr/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
+
+    board_new="$(curl -fsS https://api.github.com/repos/nelsonPires5/herdr-board/releases/latest | jq -r .tag_name)"
+    board_old="$(grep -oE 'github:nelsonPires5/herdr-board/[^"]*' "$flake" | head -n1 | cut -d/ -f3 || true)"
+
+    # Risky step first: regenerate the vendored skill doc before any
+    # flake.nix edit, so a board failure leaves the tree unedited. Captured
+    # from the currently installed plugin binary, so it may still be the
+    # previous rev until the first rebuild after the bump (the SKILL.md
+    # footer names the source rev; refresh it there too if exactness matters).
+    if [ "$board_new" != "$board_old" ]; then
+        tmp="$(mktemp)"
+        board skill > "$tmp"
+        mv "$tmp" modules/core/tools/llm-agents/herdr-board/SKILL.md
     fi
 
-    new="$(curl -fsS https://api.github.com/repos/nelsonPires5/herdr-board/releases/latest | jq -r .tag_name)"
-    old="$(grep -oE 'github:nelsonPires5/herdr-board/[^"]*' "$flake" | head -n1 | cut -d/ -f3 || true)"
-    if [ "$new" != "$old" ]; then
-        if grep -q 'github:nelsonPires5/herdr-board/' "$flake"; then
-            sed -i "s#github:nelsonPires5/herdr-board/[^\"]*#github:nelsonPires5/herdr-board/$new#" "$flake"
-        else
-            sed -i "s#github:nelsonPires5/herdr-board\"#github:nelsonPires5/herdr-board/$new\"#" "$flake"
-        fi
-        echo "herdr-board: ${old:-<unpinned>} -> $new"
-        # Regenerate the vendored skill doc. Captured from the currently
-        # installed plugin binary, so it may still be the previous rev until
-        # the first rebuild after the bump (the SKILL.md footer names the
-        # source rev; refresh it there too if exactness matters).
-        board skill > modules/core/tools/llm-agents/herdr-board/SKILL.md
+    if [ "$herdr_new" != "$herdr_old" ]; then
+        sed -i "s#github:herdrdev/herdr/[^\"]*#github:herdrdev/herdr/$herdr_new#" "$flake"
+        echo "herdr: $herdr_old -> $herdr_new"
     else
-        echo "herdr-board: already at $new"
+        echo "herdr: already at $herdr_new"
+    fi
+
+    if [ "$board_new" != "$board_old" ]; then
+        if grep -q 'github:nelsonPires5/herdr-board/' "$flake"; then
+            sed -i "s#github:nelsonPires5/herdr-board/[^\"]*#github:nelsonPires5/herdr-board/$board_new#" "$flake"
+        else
+            sed -i "s#github:nelsonPires5/herdr-board\"#github:nelsonPires5/herdr-board/$board_new\"#" "$flake"
+        fi
+        echo "herdr-board: ${board_old:-<unpinned>} -> $board_new"
+    else
+        echo "herdr-board: already at $board_new"
     fi
 
     nix flake update herdr herdr-board
@@ -288,17 +296,38 @@ opencode-release-update:
     #!/usr/bin/env bash
     set -euo pipefail
     flake=flake.nix
+    # The pinned node_modules hash in default.nix is tag-specific (upstream's
+    # nix/hashes.json can be stale), so refresh it after every tag bump:
+    # seed a fake hash, eval the derivation, and take the got-hash nix
+    # prints on the fixed-output mismatch.
+    mod=modules/core/tools/llm-agents/default.nix
 
     new="$(curl -fsS https://api.github.com/repos/anomalyco/opencode/releases/latest | jq -r .tag_name)"
     old="$(grep -oE 'github:anomalyco/opencode/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
     if [ "$new" != "$old" ]; then
         sed -i "s#github:anomalyco/opencode/[^\"]*#github:anomalyco/opencode/$new#" "$flake"
         echo "opencode: $old -> $new"
+        nix flake update opencode
+
+        pin="$(grep -oE 'hash = "sha256-[^"]+"' "$mod" | head -n1)"
+        if [ -z "$pin" ]; then
+            echo "ERROR: no node_modules hash pin found in $mod" >&2
+            exit 1
+        fi
+        fake='sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+        sed -i "s#hash = \"sha256-[^\"]*\"#hash = \"$fake\"#" "$mod"
+        expr="let oc = builtins.getFlake \"github:anomalyco/opencode/$new\"; pkgs = import oc.inputs.nixpkgs { system = builtins.currentSystem; config.allowUnfree = true; }; in pkgs.callPackage (oc + \"/nix/node_modules.nix\") { rev = oc.rev; hash = \"$fake\"; }"
+        if got="$(nix build --impure --no-link --expr "$expr" 2>&1 | grep -oE 'sha256-[A-Za-z0-9+/=]{43,}' | grep -v "$fake" | head -n1)" && [ -n "$got" ]; then
+            sed -i "s#hash = \"$fake\"#hash = \"$got\"#" "$mod"
+            echo "node_modules pin refreshed: $got"
+        else
+            sed -i "s#hash = \"$fake\"#${pin}#" "$mod"
+            echo "ERROR: could not auto-refresh the node_modules hash; set 'hash =' in modules/core/tools/llm-agents/default.nix manually (host builds break until it matches the new tag)" >&2
+            exit 1
+        fi
     else
         echo "opencode: already at $new"
     fi
-
-    nix flake update opencode
 
 # Refresh the OmniRoute model catalog (gateway combos included) in
 # modules/core/tools/llm-agents/opencode.json; rebuild afterwards to roll it out

@@ -136,8 +136,9 @@
       flake = false;
     };
 
-    # OpenCode from upstream, pinned to the latest release tag (currently
-    # v2.4.6). nixpkgs unstable lags upstream releases; the upstream flake
+    # OpenCode from upstream, pinned to the latest release tag; the tag
+    # line below is the source of truth. nixpkgs unstable lags upstream
+    # releases; the upstream flake
     # exposes packages.<system>.opencode. Bump the tag when a new release
     # ships, then `nix flake update opencode`.
     opencode = {
