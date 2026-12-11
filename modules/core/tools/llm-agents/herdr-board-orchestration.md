@@ -54,13 +54,20 @@ new tickets still follow the sections below.
 ```bash
 board card create --title "Short imperative title" \
   -d "What is wrong, where, and what done looks like." \
-  --harness opencode --effort medium
+  --harness opencode --effort medium \
+  --space-kind workspace --space-ref "$HERDR_WORKSPACE_ID" \
+  --space-cwd "$PWD"
 board card move <CARD_ID> "In Progress"    # auto column: dispatches a run on entry
 ```
 
-Leaving it in `Todo` files it without dispatching. The card agent's own work never
-uses `board move`/`cancel`/`retry` on the card it is running in — `board done` applies
-the column transition.
+The card's pane lands as a new tab in the CURRENT workspace (the one the
+kanban orchestrator is viewing), so its agent shows up in the space-scoped
+Agents panel automatically. Cards sharing one workspace are dispatched
+SERIALLY by herdr-board (per-space FIFO) — that is intended for the
+one-space-per-repo workflow; cards that must run in parallel get their own
+space instead. Leaving it in `Todo` files it without dispatching. The card
+agent's own work never uses `board move`/`cancel`/`retry` on the card it is
+running in — `board done` applies the column transition.
 
 ## Moving cards between columns
 
@@ -173,44 +180,25 @@ The orchestrator workspace ("Kanban Orchestrator") has two tabs:
    pane. `agent_status: unknown` on that pane is normal — it is a plain
    process, not a detected agent. (Live instance: workspace w4, tab w4:t2.)
 
-## Agent panel scoping (agentscope plugin)
+## Agent panel scoping (herdr-space-scoped-agents plugin)
 
-Operator workflow: **one herdr space per repo/directory, one kanban board per
-repo** (herdr-board already keys projects by Git root). The left Agents panel
-follows the repo, not the space's pane membership — a repo's space shows every
-agent whose pane cwd is in that repo, including card agents, which live in
-separate per-card workspaces. Switching to another repo's space swaps the
-visible agent set.
+Upstream plugin (github:ShankyJS/herdr-space-scoped-agents, installed from
+the herdr.dev catalog): scopes the Agents panel to the CURRENT space via the
+`current_workspace_id` agent-view context — switch spaces and the panel
+follows. Only the panel and agent-keybind order change; notifications and
+the `agent list` API stay global (kanban-poll and the kanban agent see every
+card's agent).
 
-The `agentscope` plugin (modules/core/tools/llm-agents/herdr-agent-scope,
-linked at ~/.config/herdr/plugins/agentscope) implements this with a display
-token plus an `agent.view.set` filter:
-
-- `scripts/tag-all-panes.sh` tags every pane with
-  `herdr pane report-metadata <pane> --source agentscope --token repo=<git root>`
-  (git root of the pane cwd; the cwd itself when not in a repo). Runs from the
-  `[[startup]]` hook. Idempotent — panes already carrying that token are
-  skipped.
-- `pane.agent_detected` runs `scripts/on-agent-detected.sh`, which tags the new
-  pane so a freshly spawned card agent appears in its repo's space at once.
-- `workspace.focused` runs `scripts/on-workspace-focused.sh`: it takes
-  `workspace_cwd` from the hook context and calls `scripts/apply-scope.sh`,
-  which sets the view filter to
-  `{"op":"eq","field":{"token":"repo"},"value":"<git root>"}` from source
-  `plugin:agentscope`.
-
-`apply-scope.sh [repo-path]` also works standalone (path defaults to the
-focused workspace's cwd), which is how to re-scope by hand after a move.
-
-- Durable: startup tags panes, then re-applies the view after server startup
-  and live handoff; the view lives until the plugin is disabled/unlinked or the
-  server exits.
-- The `agent list` API is NOT filtered — scripts (`kanban-poll`, the kanban
-  agent) still see every card's agent.
-- Pane tokens are display metadata only: they merge per key, are replaced by
-  the same source, and cannot rename, focus, or close a pane.
-- Reinstall after a repo move: `herdr plugin link
-  ~/.config/herdr/plugins/agentscope` (HM installs the files).
+- Modes persist across restarts (plugin state dir): `current` (scoped,
+  default) or `all`. Switch: `herdr plugin action invoke current|all|toggle
+  --plugin herdr-space-scoped-agents`; the `workspace.focused` hook re-asserts
+  the mode on every switch, which also restores it after a server restart on
+  first focus.
+- The native `ui.agent_panel_scope` setting remains retired upstream; this
+  plugin is the supported replacement. Update = uninstall + reinstall.
+- Cards therefore MUST be created into the current workspace (see
+  "Creating a ticket": `--space-kind workspace --space-ref
+  $HERDR_WORKSPACE_ID`), so card agents appear in the repo's space.
 
 ## Gaps
 
