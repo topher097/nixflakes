@@ -175,19 +175,40 @@ The orchestrator workspace ("Kanban Orchestrator") has two tabs:
 
 ## Agent panel scoping (agentscope plugin)
 
-The left Agents panel lists agents from ALL workspaces by default. The
-`agentscope` plugin (modules/core/tools/llm-agents/herdr-agent-scope,
-linked at ~/.config/herdr/plugins/agentscope) restores the retired
-`ui.agent_panel_scope = "current"`: an `agent.view.set` filter with the
-dynamic `current_workspace_id` context operand lists only the agents of
-the workspace you are viewing, and re-scopes automatically on every
-workspace switch (herdr evaluates the context at render time).
+Operator workflow: **one herdr space per repo/directory, one kanban board per
+repo** (herdr-board already keys projects by Git root). The left Agents panel
+follows the repo, not the space's pane membership — a repo's space shows every
+agent whose pane cwd is in that repo, including card agents, which live in
+separate per-card workspaces. Switching to another repo's space swaps the
+visible agent set.
 
-- Durable: the plugin's `[[startup]]` hook re-applies the view after
-  server startup and live handoff; the view lives until the plugin is
-  disabled/unlinked or the server exits.
-- The `agent list` API is NOT filtered — scripts (`kanban-poll`, the
-  kanban agent) still see every card's agent.
+The `agentscope` plugin (modules/core/tools/llm-agents/herdr-agent-scope,
+linked at ~/.config/herdr/plugins/agentscope) implements this with a display
+token plus an `agent.view.set` filter:
+
+- `scripts/tag-all-panes.sh` tags every pane with
+  `herdr pane report-metadata <pane> --source agentscope --token repo=<git root>`
+  (git root of the pane cwd; the cwd itself when not in a repo). Runs from the
+  `[[startup]]` hook. Idempotent — panes already carrying that token are
+  skipped.
+- `pane.agent_detected` runs `scripts/on-agent-detected.sh`, which tags the new
+  pane so a freshly spawned card agent appears in its repo's space at once.
+- `workspace.focused` runs `scripts/on-workspace-focused.sh`: it takes
+  `workspace_cwd` from the hook context and calls `scripts/apply-scope.sh`,
+  which sets the view filter to
+  `{"op":"eq","field":{"token":"repo"},"value":"<git root>"}` from source
+  `plugin:agentscope`.
+
+`apply-scope.sh [repo-path]` also works standalone (path defaults to the
+focused workspace's cwd), which is how to re-scope by hand after a move.
+
+- Durable: startup tags panes, then re-applies the view after server startup
+  and live handoff; the view lives until the plugin is disabled/unlinked or the
+  server exits.
+- The `agent list` API is NOT filtered — scripts (`kanban-poll`, the kanban
+  agent) still see every card's agent.
+- Pane tokens are display metadata only: they merge per key, are replaced by
+  the same source, and cannot rename, focus, or close a pane.
 - Reinstall after a repo move: `herdr plugin link
   ~/.config/herdr/plugins/agentscope` (HM installs the files).
 

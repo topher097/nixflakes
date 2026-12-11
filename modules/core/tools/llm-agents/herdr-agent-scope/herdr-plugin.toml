@@ -1,20 +1,34 @@
-# herdr-plugin.toml — agent panel workspace scoping.
+# herdr-plugin.toml — agent panel repo scoping.
 #
-# Restores the retired `ui.agent_panel_scope = "current"` behavior: the left
-# Agents panel lists only agents whose panes live in the workspace you are
-# currently viewing. Implemented with the supported agent.view projection and
-# its dynamic context operand `current_workspace_id`, which herdr evaluates
-# against the PRESENTED workspace at render time — so the filter re-scopes
-# itself on every workspace switch. The [[startup]] hook re-applies the view
-# after server startup and live handoff (herdr forgets agent views on server
-# exit; plugin-sourced views live until this plugin is disabled or unlinked).
+# One herdr space per repo: the left Agents panel lists every agent working in
+# the ACTIVE repo, no matter which workspace its pane lives in (card agents run
+# in per-card workspaces whose cwd is still the repo root). Scoping uses a
+# display token instead of pane workspace membership:
+#   - the [[startup]] hook tags every pane with repo=<git root of its cwd>, then
+#     points the view at the focused workspace's repo;
+#   - pane.agent_detected tags each new pane, so a fresh card agent joins its
+#     repo's panel immediately;
+#   - workspace.focused re-points the view at the newly focused repo.
+# Tags merge per key, so tagging is idempotent. Herdr forgets agent views on
+# server exit; the startup hook re-applies one, and it lives until this plugin
+# is disabled/unlinked or the server exits.
 id = "agentscope"
-name = "Agent Panel Workspace Scope"
-version = "0.1.0"
-description = "Agents panel lists only the currently viewed workspace's agents (agent.view context filter, re-applied on server startup)."
+name = "Agent Panel Repo Scope"
+version = "0.2.0"
+description = "Agents panel lists every agent working in the focused workspace's repo (repo-token filter; tagged at startup and on agent detection)."
 min_herdr_version = "0.9.0"
 platforms = ["linux", "macos"]
 
 [[startup]]
-command = ["bash", "scripts/apply-scope.sh"]
+command = ["bash", "scripts/on-startup.sh"]
+platforms = ["linux", "macos"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["bash", "scripts/on-agent-detected.sh"]
+platforms = ["linux", "macos"]
+
+[[events]]
+on = "workspace.focused"
+command = ["bash", "scripts/on-workspace-focused.sh"]
 platforms = ["linux", "macos"]
