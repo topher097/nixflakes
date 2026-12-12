@@ -35,18 +35,25 @@
     enable = true;
     enableDefaultConfig = false;
 
-    extraConfig = ''
-    Host *.ts.net
-      ForwardAgent yes
-    '';      
-    
     settings = {
-      # Use a wildcard for default settings (typically placed at the end due to SSH config order rules)
+      "github.com" = {
+        # Port 22 is blocked on some networks; GitHub offers SSH over 443
+        HostName = "ssh.github.com";
+        Port = 443;
+        User = "git";
+        IdentityFile = "~/.ssh/topher097-github";
+      };
+
       "*" = {
         ServerAliveInterval = 120;
         Compression = true;
       };
     };
+
+    extraConfig = ''
+    Host *.ts.net
+      ForwardAgent yes
+    '';
   };
   # home-manager.useGlobalPkgs = true;
   # home-manager.useUserPackages = true;
