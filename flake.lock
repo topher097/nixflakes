@@ -1983,11 +1983,11 @@
         "tide-nvim": "tide-nvim"
       },
       "locked": {
-        "lastModified": 1793827228,
-        "narHash": "sha256-+/KfyNjP1JH7Iy8JPgH4p3gW7zyypw+s68sGSMf4mjY=",
+        "lastModified": 1797102412,
+        "narHash": "sha256-QELf/hAChOLIkEAdhRsacHzqWN0+6mtpR593SnRkp6Y=",
         "owner": "topher097",
         "repo": "tophvim",
-        "rev": "724798b05919c087ec777dde31aebb60e1c1adbe",
+        "rev": "afb04f95cdde68cb352aa868542d6642b608d56b",
         "type": "github"
       },
       "original": {

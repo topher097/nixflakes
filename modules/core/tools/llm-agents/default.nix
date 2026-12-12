@@ -23,7 +23,7 @@ let
   opencodeUpstream =
     let
       ocPkgs = import inputs.opencode.inputs.nixpkgs {
-        system = pkgs.system;
+        system = pkgs.stdenv.hostPlatform.system;
         config.allowUnfree = true;
       };
       ocNodeModules = ocPkgs.callPackage (inputs.opencode + "/nix/node_modules.nix") {
@@ -34,7 +34,7 @@ let
     ocPkgs.callPackage (inputs.opencode + "/nix/opencode.nix") {
       node_modules = ocNodeModules;
     };
-  herdrPackage = inputs.herdr.packages.${pkgs.system}.herdr;
+  herdrPackage = inputs.herdr.packages.${pkgs.stdenv.hostPlatform.system}.herdr;
   herdrBoardRev = inputs.herdr-board.rev or "main";
 in
 {

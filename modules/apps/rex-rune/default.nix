@@ -7,7 +7,7 @@
   # rex-rune GUI client on desktop hosts only (not the headless server).
   # Per-host import; flake input keeps its own nixpkgs (no follows).
   home-manager.users.${username} = {
-    home.packages = [inputs.rex-rune.packages.${pkgs.system}.default];
+    home.packages = [inputs.rex-rune.packages.${pkgs.stdenv.hostPlatform.system}.default];
   };
 
   # rex-rune upstream binary cache (docs/nix.md: system-level config, not
