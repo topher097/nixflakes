@@ -7,12 +7,9 @@
   # still picks up the shared modules, opencode included).
   imports = [
     (if builtins.pathExists ./hardware-configuration.nix then ./hardware-configuration.nix else { })
-    inputs.rex.nixosModules.default
   ];
 
-  # Rex server (personal/shared mode, listens on /run/rex/server.sock).
-  # loginServer left off — mutually exclusive with services.rex.
-  services.rex.enable = true;
+  # Rex server now lives in modules/core/tools/rex (enabled on all hosts).
 
   # Stands in for the nixpkgs.hostPlatform the missing hardware config sets.
   nixpkgs.hostPlatform = "x86_64-linux";
