@@ -119,6 +119,10 @@ in
       # rev (see ./herdr-board/SKILL.md footer). skills-local because
       # agent-skills rsyncs ~/.config/opencode/skills with --delete.
       ".config/opencode/skills-local/herdr-board/SKILL.md".source = ./herdr-board/SKILL.md;
+      # Operational addendum appended to the vendored skill (just
+      # herdr-release-update re-appends it on regeneration): runbook +
+      # poller/watcher paths the board CLI's own skill text lacks.
+      ".config/opencode/skills-local/herdr-board/ADDENDUM.md".source = ./herdr-board/ADDENDUM.md;
     };
 
     # opencode.json points "skills" at ~/.config/opencode/skills-local; create it

@@ -329,4 +329,12 @@ board card move <new-card-id> Execute
 The agent will comment and call `board done`; the daemon applies the column transition until a manual
 gate is reached. Never bypass that transition with a self-directed `move`.
 
+## Operational addendum
+
+This repo ships home-manager-managed tooling beyond the `board` CLI. Read
+`ADDENDUM.md` (next to this file) before acting on the board: the
+orchestration runbook at `~/.config/opencode/herdr-board-orchestration.md`,
+the one-shot poller `~/.local/bin/kanban-poll`, and the watcher
+`~/.config/opencode/kanban-watch`.
+
 <!-- Vendored: output of `board skill`, herdr-board plugin v0.19.1 (flake.lock rev 7a215a179acb4e098dd1c2971332497806309360). Regenerate with `board skill > SKILL.md` after a plugin bump. -->

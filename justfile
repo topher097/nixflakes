@@ -362,6 +362,7 @@ herdr-release-update:
             [ -x "$board_bin" ] || { echo "ERROR: board CLI not found (install herdr-board first)" >&2; exit 1; }
             "$board_bin" skill > "$tmp"
             mv "$tmp" modules/core/tools/llm-agents/herdr-board/SKILL.md
+            cat modules/core/tools/llm-agents/herdr-board/ADDENDUM.md >> modules/core/tools/llm-agents/herdr-board/SKILL.md
         fi
 
         if grep -q 'github:[^"/]*/herdr-board/' "$flake"; then

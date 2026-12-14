@@ -45,8 +45,8 @@ new tickets still follow the sections below.
 ## Watcher script
 
 `~/.config/opencode/kanban-watch [--interval SECONDS] [--once] [--json]
-[--quiet] [--state-file PATH]` is a board watcher any monitoring agent can
-call. Unlike the poller it is fully dynamic: every cycle it snapshots the
+[--quiet] [--notify-agent NAME] [--state-file PATH]` is a board watcher any
+monitoring agent can call. Unlike the poller it is fully dynamic: every cycle it snapshots the
 board (`board card list --visibility all --json`, `board column list --json`,
 `herdr agent list`), diffs it against the previous snapshot
 (`~/.local/share/kanban-watch/state.json`), and prints one line per
@@ -63,9 +63,15 @@ Steady state prints nothing but the summary line
 (`watch: N cards, T transitions, <elapsed>s`). First-ever run treats
 everything as new (that is the baseline) unless `--quiet`. `--once` does a
 single cycle; the default is a continuous loop re-checking every
-`--interval` seconds (60). `--json` emits transitions as JSON lines. New and
+`--interval` seconds (30). `--json` emits transitions as JSON lines. New and
 archived cards are picked up automatically each cycle — no card lists are
 ever configured, so there are zero hardcoded card ids.
+
+After any cycle with transitions it delivers a one-line progress summary to
+the main kanban orchestrator agent (`--notify-agent NAME`, default
+`kanban-orchestrator`) via `herdr agent prompt` (targeted by pane id, never
+focused, no `--wait`; skipped when the target is not live or is the watcher's
+own session).
 
 After reporting, it invokes `kanban-poll` (exit status inherited) so ALL
 acting rules stay in one place: the watcher only observes, reports and
@@ -222,7 +228,7 @@ once at dispatch and never updates it (observed: card-2 stuck at
 | Surface | Orchestrator | Card |
 | --- | --- | --- |
 | opencode session title | "Kanban Orchestrator (not a card)" | "Card <id>: <short description>" |
-| workspace label | "Kanban Orchestrator" (+ "(not a card)" for pane-origin workspaces) | — (cards live in the current workspace) |
+| workspace label | "Kanban Orchestrator" (+ "(not a card)" for pane-origin workspaces) | — (cards MUST live in the orchestrator's workspace) |
 | tab + pane label | same as workspace | `card <id>` |
 | agent `name` | `kanban-orchestrator` / `orchestrator-not-a-card` | slug of the card title (<=32 chars) |
 
@@ -266,6 +272,21 @@ card's agent).
 - Cards therefore MUST be created into the current workspace (see
   "Creating a ticket": `--space-kind workspace --space-ref
   $HERDR_WORKSPACE_ID`), so card agents appear in the repo's space.
+
+## Spaces and agents layout
+
+One space per kanban board session, created by `just kanban-space` (workspace
+"Kanban Orchestrator" + opencode orchestrator agent + board tui tab). All
+cards are created `--space-kind workspace --space-ref <that workspace id>` so
+dispatched card agents appear as tabs/agents in THAT space — the space-scoped
+agents panel then lists orchestrator + all card agents together.
+
+`new_workspace` cards (observed on cards 5-8: lanes 1-4, one agent per space)
+are the failure mode this replaces; only for operator-requested isolated
+lanes. The plugin honors both kinds
+(herdr-board crates/board-daemon/src/dispatch/space.rs): `workspace` resolves
+by id/label and creates nothing; `new_workspace` creates (or reuses by label)
+a workspace at dispatch time.
 
 ## Gaps
 

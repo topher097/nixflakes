@@ -9,10 +9,11 @@ subprocess) -> diff against the previous snapshot in
 card created / archived / state moved / status changed / run outcome changed /
 agent pane appeared or vanished (session-keyed). Steady state prints nothing
 but the summary line. New and archived cards are discovered each cycle; no
-card lists are ever configured.
+card lists are ever configured. With transitions it also delivers a one-line
+progress report to the main kanban orchestrator (`--notify-agent`).
 
 Usage: kanban-watch [--interval SECONDS] [--once] [--json] [--quiet]
-                    [--state-file PATH]
+                    [--notify-agent NAME] [--state-file PATH]
 """
 
 import argparse
@@ -157,7 +158,7 @@ def cycle(args):
         f"watch: {len(cards)} cards, {len(transitions)} transitions, "
         f"{elapsed:.1f}s"
     )
-    return 0
+    return 0, transitions, agents
 
 
 def format_transition(t):
@@ -178,26 +179,62 @@ def format_transition(t):
     return line
 
 
+def notify_orchestrator(args, agents, transitions):
+    if not transitions:
+        return
+    target = args.notify_agent
+    agent = next((a for a in agents
+                  if a.get("name") == target or a.get("pane_id") == target), None)
+    if not agent:
+        print(f"warn: orchestrator agent '{target}' not live; skipping notify",
+              file=sys.stderr)
+        return
+    own = os.environ.get("OPENCODE_SESSION_ID")
+    sid = (agent.get("agent_session") or {}).get("value")
+    if own and sid == own:
+        return
+    lines = [format_transition(t) for t in transitions[:3]]
+    if len(transitions) > 3:
+        lines.append("…")
+    text = (f"kanban-watch: {len(transitions)} transitions — "
+            + "; ".join(lines))
+    try:
+        subprocess.run(
+            [HERDR, "agent", "prompt", agent["pane_id"], text], check=False
+        )
+    except (OSError, KeyError) as e:
+        print(f"warn: notify failed: {e}", file=sys.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description="observe herdr-board transitions")
-    ap.add_argument("--interval", type=float, default=60,
-                    help="seconds between cycles in continuous mode (default 60)")
+    ap.add_argument("--interval", type=float, default=30,
+                    help="seconds between cycles in continuous mode (default 30)")
     ap.add_argument("--once", action="store_true", help="single cycle, then exit")
     ap.add_argument("--json", action="store_true", help="transitions as JSON lines")
     ap.add_argument("--quiet", action="store_true",
                     help="first-ever run records the baseline silently")
+    ap.add_argument("--notify-agent",
+                    default=os.environ.get("KANBAN_ORCHESTRATOR_AGENT",
+                                           "kanban-orchestrator"),
+                    help="herdr agent name or pane id to notify on transitions "
+                         "(default: $KANBAN_ORCHESTRATOR_AGENT or kanban-orchestrator)")
     ap.add_argument("--state-file", default=DEFAULT_STATE)
     args = ap.parse_args()
 
     while True:
+        transitions = []
+        agents = []
         try:
-            rc = cycle(args)
+            rc, transitions, agents = cycle(args)
         except SnapshotError as e:
             print(f"kanban-watch: {e}", file=sys.stderr)
             rc = 1
         except (ValueError, KeyError, TypeError, OSError) as e:
             print(f"kanban-watch: {e}", file=sys.stderr)
             rc = 1
+
+        notify_orchestrator(args, agents, transitions)
 
         poll_rc = 0
         try:
