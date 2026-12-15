@@ -1983,14 +1983,17 @@
         "tide-nvim": "tide-nvim"
       },
       "locked": {
-        "lastModified": 1797305100,
-        "narHash": "sha256-h8th3uxQYbOWi90PraBbW3l0rHqAhJFvJsVL73fogAU=",
-        "path": "/home/topher/Documents/tophvim",
-        "type": "path"
+        "lastModified": 1797305491,
+        "narHash": "sha256-npjCrDtxBvAjdAWoQfRMCIc6v9zTWYF3jVbf2Cu7J4c=",
+        "owner": "topher097",
+        "repo": "tophvim",
+        "rev": "abfc5f90000e0a079199ca17b690e3f9c3a816d7",
+        "type": "github"
       },
       "original": {
-        "path": "/home/topher/Documents/tophvim",
-        "type": "path"
+        "owner": "topher097",
+        "repo": "tophvim",
+        "type": "github"
       }
     },
     "treefmt-nix": {

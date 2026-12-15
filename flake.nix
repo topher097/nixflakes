@@ -35,10 +35,7 @@
     };
 
     tophvim = {
-      # TEMP: local patched copy — neovim-overlay.nix now sets allowUnfree in
-      # pkgs-locked (vimplugin-wezterm.nvim is unfree in nixpkgs-26.05).
-      # Push the tophvim fix, then restore: url = "github:topher097/tophvim";
-      url = "path:/home/topher/Documents/tophvim";
+      url = "github:topher097/tophvim";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
