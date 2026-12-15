@@ -19,3 +19,19 @@ replaced by these integration-plan markdown files with progression tracking.
 - [x] docs/rex-herdr.md: reflect no-board, no-opencode-integration, slim multiplexer
 - [x] flake.lock refreshed (`nix flake lock`)
 - [x] Validation: nix eval of host config + JSON parse
+
+## Follow-up (2026-12-15): remove herdr from the config
+
+The herdr adapter kept winning multiplexer detection (`auto` checks herdr
+before Rex) and pane creation failed (`admission-unavailable`), so herdr is
+pulled entirely for now:
+
+- [x] flake.nix: drop `herdr` input
+- [x] default.nix: drop `herdrPackage` from systemPackages
+- [x] justfile: drop `herdr-release-update`, `herdr-plugin-update`, the
+      update-target deps and the herdr PATH warning
+- [x] docs/rex-herdr.md → docs/rex-opencode.md (herdr removed from the story)
+- [x] flake.lock refreshed; eval + `just --summary` validation
+- [ ] Manual on running machines: `herdr plugin uninstall herdr-board`,
+      `herdr integration uninstall opencode`; herdr leaves PATH at the
+      next rebuild

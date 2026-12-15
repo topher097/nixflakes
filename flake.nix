@@ -118,14 +118,6 @@
       flake = false;
     };
 
-    # herdr — terminal workspace manager for AI coding agents (persistent
-    # pane server, worktree workspaces). URL pinned to a release tag;
-    # `just herdr-release-update` rewrites it to the latest stable release
-    # and refreshes the lock entry.
-    herdr = {
-      url = "github:herdrdev/herdr/v0.9.5";
-    };
-
     # OpenCode from upstream, pinned to the latest release tag; the tag
     # line below is the source of truth. nixpkgs unstable lags upstream
     # releases; the upstream flake

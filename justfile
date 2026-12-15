@@ -78,7 +78,7 @@ pre-rebuild:
 
 # Reload Hyprland and relaunch waybar after a rebuild. Safeguard: fails
 # soft when no Hyprland session is live (WSL/ssh/headless) or when the
-# shell ran without the session env (herdr/opencode panes) — detect the
+# shell ran without the session env (opencode panes) — detect the
 # running instance via XDG_RUNTIME_DIR and export its signature so
 # hyprctl still works from there.
 desktop-reload:
@@ -322,97 +322,6 @@ opencode-skill-update:
 # modules/core/tools/llm-agents/opencode.json to the latest npm releases
 opencode-plugin-update:
     bash modules/core/tools/llm-agents/update_latest_pins.sh
-
-# Bump the herdr input to the repo's latest GitHub release tag, then
-# refresh the lock entry. No-op while the tag is unchanged; the rebuild
-# that follows builds the new tag.
-herdr-release-update:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    flake=flake.nix
-
-    herdr_new="$(just gh-tag herdrdev/herdr)"
-    herdr_old="$(grep -oE 'github:herdrdev/herdr/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
-
-    if [ "$herdr_new" != "$herdr_old" ]; then
-        sed -i "s#github:herdrdev/herdr/[^\"]*#github:herdrdev/herdr/$herdr_new#" "$flake"
-        echo "herdr: $herdr_old -> $herdr_new"
-    else
-        echo "herdr: already at $herdr_new"
-    fi
-
-    nix flake update herdr
-
-# Update every installed herdr plugin to its pinned-latest version:
-# - release-pinned plugins go to the latest GitHub release tag
-# `herdr plugin update` is NOT used: it tracks the default branch, which
-# would desync the release pin. Reinstall (uninstall + install --ref)
-# runs the plugin's own build step (checksum-verified prebuilt for
-# space-scoped-agents).
-herdr-plugin-update:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    flake=flake.nix
-    # herdr is only guaranteed in PATH after an HM rebuild; run the pinned
-    # binary from the flake lock instead so the recipe works pre-rebuild.
-    herdr_rev=$(jq -r '.nodes.herdr.locked.rev // empty' flake.lock)
-    herdr_ref="github:herdrdev/herdr/${herdr_rev:?no herdr rev in flake.lock}"
-    # id|owner/repo|pin mode (release | flake:<grep pattern for the tag>)
-    plugins=(
-      "herdr-space-scoped-agents|ShankyJS/herdr-space-scoped-agents|release"
-    )
-
-    for entry in "${plugins[@]}"; do
-      IFS='|' read -r id repo pin <<<"$entry"
-      case "$pin" in
-        release)
-          new="$(just gh-tag "$repo")"
-          ;;
-        flake:*)
-          pat=${pin#flake:}
-          new="$(grep -oE "$pat" "$flake" | head -n1 | cut -d/ -f3 || true)"
-          ;;
-      esac
-      if [ -z "$new" ]; then
-        echo "$id: no pin found; skipping"
-        continue
-      fi
-      old="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .version' \
-          "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
-      old_commit="$(jq -r '.[] | select(.plugin_id=="'"$id"'") | .source.resolved_commit // ""' \
-          "$HOME/.config/herdr/plugins.json" 2>/dev/null || true)"
-      ref=$new
-      # A release pin tracks the reported plugin version; a flake pin is a
-      # commit/ref, so compare the installed source commit instead.
-      case "$pin" in
-        release) cmp=${new#v}; current=$old ;;
-        flake:*) cmp=$new; current=$old_commit ;;
-      esac
-
-      install() {
-        nix shell "$herdr_ref#herdr" -c herdr plugin install "$repo" --ref "$ref" --yes
-      }
-
-      if [ -z "$old" ]; then
-        echo "$id: not installed; installing ${cmp:0:12}"
-        install
-      elif [ "$cmp" != "$current" ]; then
-        echo "$id: ${current:0:12} -> ${cmp:0:12}"
-        nix shell "$herdr_ref#herdr" -c herdr plugin uninstall "$id"
-        install
-      else
-        echo "$id: already at ${cmp:0:12}"
-      fi
-    done
-
-    # Re-assert persisted plugin modes so their views apply immediately
-    # instead of waiting for the first workspace focus after a reinstall.
-    # Only meaningful with a running herdr; skip silently otherwise.
-    nix shell "$herdr_ref#herdr" -c herdr plugin action invoke current \
-      --plugin herdr-space-scoped-agents >/dev/null 2>&1 \
-      && echo "herdr-space-scoped-agents: current mode active" \
-      || echo "herdr not running; mode re-assert skipped"
-
 # Bump the OpenCode input to the latest upstream release tag (repo:
 # anomalyco/opencode) and refresh its lock entry; rebuild afterwards
 opencode-release-update:
@@ -473,12 +382,11 @@ opencode-models-update:
     bash modules/core/tools/llm-agents/update_omniroute_models.sh
 
 # Update the flake inputs and the nix channel
-update: gh-token-sync opencode-skill-update opencode-plugin-update opencode-release-update herdr-release-update herdr-plugin-update
-    # HM rebuild lag leaves flake-managed tools (herdr) off PATH;
+update: gh-token-sync opencode-skill-update opencode-plugin-update opencode-release-update
+    # HM rebuild lag leaves flake-managed tools off PATH;
     # update recipes work around it, but flag it so a rebuild isn't forgotten.
     # NOTE: just runs non-shebang recipes line-by-line via sh — keep each
     # check a single line.
-    command -v herdr >/dev/null || echo "WARNING: 'herdr' not on PATH — user env predates the flake; run a home-manager rebuild" >&2
     sudo nix-channel --update
     sudo nix flake update
 

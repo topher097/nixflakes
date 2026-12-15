@@ -1,19 +1,14 @@
-# Rex + herdr
+# Rex + opencode
 
-Rex is the multiplexer; herdr is the AI-agent workspace that runs inside a Rex
-session. Panes you create in herdr are owned by the Rex server process on the
-server machine, so they keep running after you detach and are visible from any
-client that attaches later.
+Rex is the multiplexer and session host. Blocks you create in Rex are owned by
+the Rex server process on the server machine, so they keep running after you
+detach and are visible from any client that attaches later.
 
 ## Setup (already in nixflakes)
 
-- `modules/core/tools/llm-agents/default.nix` installs `herdr`, `opencode`,
-  and (via flake inputs) `rex` system-wide on every host, so they are on PATH
-  in any Rex session — no per-session config needed.
-- herdr-board and herdr's OpenCode integration are **disabled** (the
-  activation hooks were removed from `default.nix`); orchestration now runs
-  through the integration-plan markdown files in `docs/plans/` instead of a
-  kanban board.
+- `modules/core/tools/llm-agents/default.nix` installs `opencode`, and (via
+  flake inputs) `rex` system-wide on every host, so they are on PATH in any
+  Rex session — no per-session config needed.
 - oh-my-opencode-slim multiplexer integration is enabled with `type: "auto"`
   (`oh-my-opencode-slim.json`): when opencode runs inside a Rex terminal
   (`REX_SESSION`/`REX_BLOCK` set, `rex` on PATH), every subagent session gets
@@ -23,8 +18,11 @@ client that attaches later.
   `multiplexer.layout` (`main-vertical` default → right split; each split uses
   `100 - main_pane_size` percent). Logs:
   `$HOME/.local/share/opencode/log/oh-my-opencode-slim.tui-*.log`.
-- No Rex `init.lua` is required: Rex sessions are persistent by design and
-  herdr panes live inside them server-side.
+- herdr (and the herdr-board kanban plugin) were removed from the config on
+  2026-12-15: the multiplexer integration picked the herdr adapter first and
+  broke pane creation. Orchestration runs through the integration-plan
+  markdown files in `docs/plans/` instead.
+- No Rex `init.lua` is required: Rex sessions are persistent by design.
 
 ## Start the server (endwell-server)
 
@@ -39,20 +37,15 @@ The rex NixOS module (`services.rex.enable`) runs the server on
   `rex hosts add label ssh://endwell-server`).
 - rex-rune: point it at the same endpoint with `--endpoint ssh://endwell-server`.
 
-## Use herdr inside the session
+## Use opencode inside the session
 
-    herdr                # open the herdr workspace in the Rex session
-    herdr api snapshot   # inspect live panes / agent state
-
-Because the Rex server owns every pane, detaching from the desktop, switching
-to rex-rune, or rebooting your laptop never kills a running agent — reattach
-and everything is still there.
+    opencode          # run directly in a plain Rex block (no tmux/zellij nested)
 
 ## Multiplexer notes (Rex adapter)
 
 - Detection order is cmux-tui → tmux → Zellij → Herdr → Rex → kitty →
-  WezTerm → Orca, so a nested tmux/Zellij session inside Rex wins; run
-  opencode directly in a plain Rex block for the Rex adapter to engage.
+  WezTerm → Orca; run opencode directly in a plain Rex block for the Rex
+  adapter to engage.
 - No spawn-time env injection: v2 remote viewers with a password and v1
   viewers with `OPENCODE_SERVER_PASSWORD` fail closed (shared-service
   viewers need no secret transport).
