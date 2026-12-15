@@ -302,6 +302,17 @@ omniroute-info:
             ;;
     esac
 
+# Add every tailnet node as a rex host right now (rex home host only: pgi-desktop).
+@rex-hosts-sync:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! systemctl --user cat rex-tailnet-sync.service >/dev/null 2>&1; then
+        echo "rex-tailnet-sync.service not installed here — run on the rex home host (pgi-desktop)" >&2
+        exit 1
+    fi
+    systemctl --user start rex-tailnet-sync.service
+    journalctl --user -u rex-tailnet-sync.service -n 20 --no-pager -o cat
+
 # Update agent skill flake inputs (installed into ~/.config/opencode/skills by
 # agent-skills-nix) so every rebuild picks up the latest upstream revision
 opencode-skill-update:

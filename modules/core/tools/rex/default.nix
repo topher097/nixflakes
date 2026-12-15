@@ -8,6 +8,7 @@
   # (tarball input; keeps its own pinned nixpkgs).
   imports = [
     inputs.rex.nixosModules.default
+    ./tailnet-hosts.nix
   ];
 
   # Rex server on every host, started at boot (rex.service,
