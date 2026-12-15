@@ -49,6 +49,12 @@ The rex NixOS module (`services.rex.enable`) runs the server on
 - No spawn-time env injection: v2 remote viewers with a password and v1
   viewers with `OPENCODE_SERVER_PASSWORD` fail closed (shared-service
   viewers need no secret transport).
+- Rex ≥ 0.1.0-preview.23 no longer exports `REX_SESSION`, but slim 3.0.9's
+  Rex adapter still requires it; `environment.interactiveShellInit` (rex
+  module) aliases `REX_SESSION="$REX_BLOCK"` in interactive shells so pane
+  admission passes (rex accepts a block ID as a session target). Test
+  manually in a block with `export REX_SESSION="$REX_BLOCK"` before starting
+  opencode.
 - No crash-leftover sweep for Rex: close leftover child blocks manually if
   the client dies mid-run.
 - Filter which subagents get panes with `multiplexer.agents` in

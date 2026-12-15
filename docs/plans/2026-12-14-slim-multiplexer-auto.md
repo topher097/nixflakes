@@ -35,3 +35,22 @@ pulled entirely for now:
 - [ ] Manual on running machines: `herdr plugin uninstall herdr-board`,
       `herdr integration uninstall opencode`; herdr leaves PATH at the
       next rebuild
+
+## Follow-up (2026-12-15): fix Rex pane admission (`admission-unavailable`)
+
+Root cause (verified in slim 3.0.9 dist + rex changelog):
+- `resolveRexContext` (slim) requires both `REX_SESSION` and `REX_BLOCK`;
+  auto-detection returns null without it → `admission-unavailable`.
+- rex ≥ 0.1.0-preview.23 removed the `REX_SESSION` export; 1.0.x sets only
+  `REX_BLOCK` (`REX_BIN_DIR`, `REX_SERVER`). Version contract mismatch —
+  slim upstream bug.
+
+Fix: alias `REX_SESSION="$REX_BLOCK"` via `environment.interactiveShellInit`
+(rex accepts a full block ID as a session target). Alias is move-safe.
+
+- [x] modules/core/tools/rex/default.nix: interactiveShellInit shim
+- [x] docs/rex-opencode.md: document shim + manual test path
+- [x] Validation: host eval
+- [ ] Live test: `export REX_SESSION="$REX_BLOCK"` in a Rex block, restart
+      opencode, dispatch a subagent → pane splits beside the block; then
+      rebuild so the shim is permanent
