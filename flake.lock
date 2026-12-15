@@ -1983,8 +1983,8 @@
         "tide-nvim": "tide-nvim"
       },
       "locked": {
-        "lastModified": 1797301684,
-        "narHash": "sha256-lRVRCCF7WygOdggCo7QUCO4js8+65Ffx6peyaAKnaSs=",
+        "lastModified": 1797304537,
+        "narHash": "sha256-GNtNGx5bUrJH8Eo1eRxGlhw05cUfPISlNgaHtJ83HCs=",
         "path": "/home/topher/Documents/tophvim",
         "type": "path"
       },
