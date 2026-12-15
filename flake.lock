@@ -533,23 +533,6 @@
         "type": "github"
       }
     },
-    "herdr-board": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796953584,
-        "narHash": "sha256-S9m8LHFL9GidEUdGfXdwyeBL6tmaM12OMPrah13GAkU=",
-        "owner": "topher097",
-        "repo": "herdr-board",
-        "rev": "d68adf712b289966fc268dd1b1f741cf4287b0f4",
-        "type": "github"
-      },
-      "original": {
-        "owner": "topher097",
-        "repo": "herdr-board",
-        "rev": "d68adf712b289966fc268dd1b1f741cf4287b0f4",
-        "type": "github"
-      }
-    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -1706,7 +1689,6 @@
         "emil-skills": "emil-skills",
         "envfs": "envfs",
         "herdr": "herdr",
-        "herdr-board": "herdr-board",
         "home-manager": "home-manager",
         "hyprland": "hyprland",
         "hyprlock": "hyprlock",

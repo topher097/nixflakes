@@ -119,23 +119,11 @@
     };
 
     # herdr — terminal workspace manager for AI coding agents (persistent
-    # pane server, opencode integration, worktree workspaces). URL pinned
-    # to a release tag; `just herdr-release-update` rewrites it to the
-    # latest stable release and refreshes the lock entry.
+    # pane server, worktree workspaces). URL pinned to a release tag;
+    # `just herdr-release-update` rewrites it to the latest stable release
+    # and refreshes the lock entry.
     herdr = {
       url = "github:herdrdev/herdr/v0.9.5";
-    };
-
-    # herdr-board kanban plugin (cards are prompts; moving a card dispatches
-    # an agent into a herdr pane, one worktree workspace per card). Forked to
-    # carry a patch: opencode 2.5.0 dropped the `--agent`/`-m`/`--fork` TUI
-    # flags, so upstream v0.19.1 (unmaintained since Oct 2026) fails every
-    # spawn. The fork's fix/opencode-2-5-argv branch selects model/effort via
-    # the V2 `OPENCODE_CONFIG_CONTENT` config and degrades fork to a plain
-    # `-s <id>` resume; revisit upstream once it fixes the argv.
-    herdr-board = {
-      url = "github:topher097/herdr-board/d68adf712b289966fc268dd1b1f741cf4287b0f4";
-      flake = false;
     };
 
     # OpenCode from upstream, pinned to the latest release tag; the tag

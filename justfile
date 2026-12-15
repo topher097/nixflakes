@@ -323,9 +323,9 @@ opencode-skill-update:
 opencode-plugin-update:
     bash modules/core/tools/llm-agents/update_latest_pins.sh
 
-# Bump the herdr and herdr-board inputs to each repo's latest GitHub
-# release tag, then refresh the lock entries. No-op while tags are
-# unchanged; the rebuild that follows builds the new tag.
+# Bump the herdr input to the repo's latest GitHub release tag, then
+# refresh the lock entry. No-op while the tag is unchanged; the rebuild
+# that follows builds the new tag.
 herdr-release-update:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -334,49 +334,6 @@ herdr-release-update:
     herdr_new="$(just gh-tag herdrdev/herdr)"
     herdr_old="$(grep -oE 'github:herdrdev/herdr/[^"]+' "$flake" | head -n1 | cut -d/ -f3 || true)"
 
-    # Board repo + current pin come from flake.nix itself, so the recipe
-    # follows whichever fork/rev the flake actually pins.
-    board_pin="$(grep -oE 'github:[^"/]+/herdr-board/[^"]+' "$flake" | head -n1 || true)"
-    board_owner="$(echo "$board_pin" | cut -d/ -f1 | cut -d: -f2 || true)"
-    board_old="$(echo "$board_pin" | cut -d/ -f3 || true)"
-
-    # Fork pin (full commit sha): upstream release tracking is meaningless
-    # here; never 404-abort the recipe over it.
-    if [ -z "$board_pin" ]; then
-        echo "herdr-board: no pinned ref in flake.nix; skipping board update"
-    elif echo "$board_old" | grep -qE '^[0-9a-f]{40}$'; then
-        echo "herdr-board: pinned to fork commit $board_old (upstream unmaintained)"
-    else
-        board_new="$(just gh-tag "$board_owner/herdr-board")"
-
-        # Risky step first: regenerate the vendored skill doc before any
-        # flake.nix edit, so a board failure leaves the tree unedited. Captured
-        # from the currently installed plugin binary, so it may still be the
-        # previous rev until the first rebuild after the bump (the SKILL.md
-        # footer names the source rev; refresh it there too if exactness matters).
-        if [ "$board_new" != "$board_old" ]; then
-            tmp="$(mktemp)"
-            # board ships via the herdr-board plugin (scripts/install-cli.sh
-            # -> ~/.local/bin); HM rebuild lag can drop it from PATH.
-            board_bin="$(command -v board || echo "$HOME/.local/bin/board")"
-            [ -x "$board_bin" ] || { echo "ERROR: board CLI not found (install herdr-board first)" >&2; exit 1; }
-            "$board_bin" skill > "$tmp"
-            mv "$tmp" modules/core/tools/llm-agents/herdr-board/SKILL.md
-            cat modules/core/tools/llm-agents/herdr-board/ADDENDUM.md >> modules/core/tools/llm-agents/herdr-board/SKILL.md
-        fi
-
-        if grep -q 'github:[^"/]*/herdr-board/' "$flake"; then
-            sed -i "s#github:[^\"/]*/herdr-board/[^\"]*#github:$board_owner/herdr-board/$board_new#" "$flake"
-        else
-            sed -i "s#github:[^\"/]*/herdr-board\"#github:$board_owner/herdr-board/$board_new\"#" "$flake"
-        fi
-        if [ "$board_new" != "$board_old" ]; then
-            echo "herdr-board: ${board_old:-<unpinned>} -> $board_new"
-        else
-            echo "herdr-board: already at $board_new"
-        fi
-    fi
-
     if [ "$herdr_new" != "$herdr_old" ]; then
         sed -i "s#github:herdrdev/herdr/[^\"]*#github:herdrdev/herdr/$herdr_new#" "$flake"
         echo "herdr: $herdr_old -> $herdr_new"
@@ -384,18 +341,14 @@ herdr-release-update:
         echo "herdr: already at $herdr_new"
     fi
 
-    nix flake update herdr herdr-board
+    nix flake update herdr
 
 # Update every installed herdr plugin to its pinned-latest version:
 # - release-pinned plugins go to the latest GitHub release tag
-# - flake-pinned plugins (herdr-board) follow the flake.nix tag so the
-#   installed binary, the vendored SKILL.md, and the flake input stay in
-#   lockstep (run herdr-release-update first; it bumps the flake input and
-#   regenerates SKILL.md at the new tag).
 # `herdr plugin update` is NOT used: it tracks the default branch, which
-# would desync the flake-pinned plugins. Reinstall (uninstall + install
-# --ref) runs the plugin's own build step (checksum-verified prebuilt for
-# space-scoped-agents, cargo build for herdr-board).
+# would desync the release pin. Reinstall (uninstall + install --ref)
+# runs the plugin's own build step (checksum-verified prebuilt for
+# space-scoped-agents).
 herdr-plugin-update:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -407,7 +360,6 @@ herdr-plugin-update:
     # id|owner/repo|pin mode (release | flake:<grep pattern for the tag>)
     plugins=(
       "herdr-space-scoped-agents|ShankyJS/herdr-space-scoped-agents|release"
-      "herdr-board|topher097/herdr-board|flake:github:topher097/herdr-board/[^\"]*"
     )
 
     for entry in "${plugins[@]}"; do
@@ -437,11 +389,8 @@ herdr-plugin-update:
         flake:*) cmp=$new; current=$old_commit ;;
       esac
 
-      # herdr-board's build is a cargo release build; the recipe runs outside
-      # the HM activation hook, so borrow the toolchain from nix per install.
       install() {
-        nix shell "$herdr_ref#herdr" nixpkgs#cargo nixpkgs#rustc nixpkgs#gcc nixpkgs#pkg-config \
-          -c herdr plugin install "$repo" --ref "$ref" --yes
+        nix shell "$herdr_ref#herdr" -c herdr plugin install "$repo" --ref "$ref" --yes
       }
 
       if [ -z "$old" ]; then
@@ -525,12 +474,11 @@ opencode-models-update:
 
 # Update the flake inputs and the nix channel
 update: gh-token-sync opencode-skill-update opencode-plugin-update opencode-release-update herdr-release-update herdr-plugin-update
-    # HM rebuild lag leaves flake-managed tools (herdr, board) off PATH;
+    # HM rebuild lag leaves flake-managed tools (herdr) off PATH;
     # update recipes work around it, but flag it so a rebuild isn't forgotten.
     # NOTE: just runs non-shebang recipes line-by-line via sh — keep each
     # check a single line.
     command -v herdr >/dev/null || echo "WARNING: 'herdr' not on PATH — user env predates the flake; run a home-manager rebuild" >&2
-    command -v board >/dev/null || echo "WARNING: 'board' not on PATH — user env predates the flake; run a home-manager rebuild" >&2
     sudo nix-channel --update
     sudo nix flake update
 
@@ -555,65 +503,6 @@ gc:
     sudo nix-store --optimise
     sudo nix-collect-garbage --delete-old
     sudo devenv gc
-
-herdr-board:
-    herdr plugin action invoke open-board --plugin herdr-board
-
-# Create a new herdr space with three tabs: opencode (name), herdr board
-# (board tui), and an empty term. Pass a name to override the default
-# "Kanban Orchestrator". The agent name is a slug of it; slug must be unique
-# among live agents, so drop the old space first to reuse it.
-kanban-space name="Kanban Orchestrator":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    slug="$(echo '{{name}}' | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]\+/-/g; s/^-//; s/-$//' | cut -c1-32)"
-    out="$(herdr workspace create --label '{{name}}' --cwd ~/nixflakes --no-focus)"
-    ws="$(jq -r '.result.workspace.workspace_id' <<<"$out")"
-    root="$(jq -r '.result.root_pane.pane_id' <<<"$out")"
-    herdr tab rename "$(jq -r '.result.tab.tab_id' <<<"$out")" '{{name}}' >/dev/null
-    echo "kanban-space: workspace $ws"
-    herdr agent start "$slug" --kind opencode --pane "$root" >/dev/null
-    board="$(herdr tab create --workspace "$ws" --label 'herdr board' --cwd ~/nixflakes --no-focus \
-        | jq -r '.result.root_pane.pane_id')"
-    herdr pane run "$board" "board tui" >/dev/null
-    herdr tab create --workspace "$ws" --label 'term' --cwd ~/nixflakes --no-focus >/dev/null
-    herdr workspace focus "$ws"
-    echo "kanban-space: ready (opencode, herdr board, term)"
-
-# Clear the board for new work: archive every card in the Done column (or
-# every active card with all=1), then run kanban-poll once — its presence
-# policy closes the archived cards' agent panes, so the agents list goes
-# quiet too. Poller/watcher state resets so old rescued_run/retried_run
-# records can't suppress behavior on fresh cards. Blocked/intake cards in
-# Todo survive unless all=1 — archive those by hand if truly dead.
-# New space: create it in the herdr TUI (`n` on the sidebar) afterwards.
-board-clear all="0":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    poll=""
-    for p in "$HOME/.local/bin/kanban-poll" "$HOME/.config/opencode/kanban-poll" \
-             "$PWD/modules/core/tools/llm-agents/kanban-poll"; do
-        [ -x "$p" ] && poll="$p" && break
-    done
-    if [ "{{all}}" = "1" ]; then
-        columns="Done Review In Progress Todo"
-    else
-        columns="Done"
-    fi
-    for col in $columns; do
-        ids=$(board card list --json --column "$col" | jq -r '.[].id')
-        for id in $ids; do
-            board card archive "$id" && echo "archived card $id"
-        done
-    done
-    if [ -n "$poll" ]; then
-        "$poll"
-    else
-        echo "board clear: kanban-poll not found; agent panes stay until poll runs"
-    fi
-    rm -f "$HOME/.local/share/kanban-poll/state.json" \
-          "$HOME/.local/share/kanban-watch/state.json"
-    echo "board clear: $(board card list --json --visibility active | jq length) active cards left"
 
 # Countdown timer with progress bar: OSC 9 desktop notifications at start,
 # the last 5 seconds, and done. Shows up in ghostty and rex clients natively.

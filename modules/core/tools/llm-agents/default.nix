@@ -12,8 +12,8 @@ let
   # install --preset=opencode-go`, then vendored so every machine matches).
   opencodeSlimConfig = lib.importJSON ./oh-my-opencode-slim.json;
   # herdr TUI from its official flake (rust toolchain build; supports
-  # x86_64-linux). herdr-board pin rev comes from flake.lock.
-  # OpenCode from upstream flake (nixpkgs unstable lags upstream releases;
+  # x86_64-linux). OpenCode from upstream flake (nixpkgs unstable lags
+  # upstream releases;
   # oh-my-opencode-slim needs host >= the latest version). Upstream builds
   # against its own locked nixpkgs, so version follows the flake.lock entry.
   # v2.5.0's tags ship a stale nix/hashes.json (bot last ran 2026-11-24, the
@@ -35,7 +35,6 @@ let
       node_modules = ocNodeModules;
     };
   herdrPackage = inputs.herdr.packages.${pkgs.stdenv.hostPlatform.system}.herdr;
-  herdrBoardRev = inputs.herdr-board.rev or "main";
 in
 {
   environment.systemPackages = with pkgs; [
@@ -104,25 +103,6 @@ in
       ".config/opencode/oh-my-opencode-slim.json".text = builtins.toJSON opencodeSlimConfig;
       ".config/opencode/AGENTS.md".source = ./AGENTS.md;
       ".config/opencode/oh-my-opencode-slim/orchestrator_append.md".source = ./orchestrator_append.md;
-      # herdr-board orchestration runbook (poll loop, branch/worktree policy,
-      # escalation rules). Installed so agents resolve it at a stable path
-      # regardless of which repo/checkout their session runs in.
-      ".config/opencode/herdr-board-orchestration.md".source = ./herdr-board-orchestration.md;
-      # One-shot board poll (see the runbook's "Poller script"): auto-finish,
-      # retry/escalate failed runs, enforce card-<id>-<state>-<status> names.
-      ".local/bin/kanban-poll".source = ./kanban-poll;
-      # Board watcher (see the runbook's "Watcher script"): dynamic snapshot
-      # diff — reports card/agent transitions and triggers kanban-poll; it
-      # never mutates the board itself.
-      ".config/opencode/kanban-watch".source = ./kanban-watch;
-      # herdr-board skill, vendored from `board skill` at the pinned plugin
-      # rev (see ./herdr-board/SKILL.md footer). skills-local because
-      # agent-skills rsyncs ~/.config/opencode/skills with --delete.
-      ".config/opencode/skills-local/herdr-board/SKILL.md".source = ./herdr-board/SKILL.md;
-      # Operational addendum appended to the vendored skill (just
-      # herdr-release-update re-appends it on regeneration): runbook +
-      # poller/watcher paths the board CLI's own skill text lacks.
-      ".config/opencode/skills-local/herdr-board/ADDENDUM.md".source = ./herdr-board/ADDENDUM.md;
     };
 
     # opencode.json points "skills" at ~/.config/opencode/skills-local; create it
@@ -132,61 +112,6 @@ in
       inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ]
         ''
           mkdir -p "$HOME/.config/opencode/skills-local"
-        '';
-
-    # herdr-board plugin: installed by the herdr CLI at the flake-pinned rev.
-    # herdr clones the source itself and builds the Rust board binary
-    # (cargo + bundled sqlite C), so the activation hook only needs to put
-    # the toolchain on PATH. The marker file keeps rebuilds from re-running
-    # while the pin has not moved; `just herdr-release-update`
-    # moves it. Network access required on
-    # the rebuild that first installs or bumps the plugin.
-    home.activation.installHerdrBoard =
-      let
-        pluginEnv = lib.makeBinPath [
-          herdrPackage
-          pkgs.git
-          pkgs.cargo
-          pkgs.rustc
-          pkgs.gcc
-          pkgs.pkg-config
-        ];
-      in
-      inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ]
-        ''
-          rev="${herdrBoardRev}"
-          marker="$HOME/.cache/nixflakes/herdr-board.rev"
-          log="$HOME/.cache/nixflakes/herdr-board-install.log"
-          # Install in the background: herdr clones the source and runs a
-          # cargo release build, which would blow the HM unit's 90s start
-          # timeout on a cold build. Success writes the marker; a failed
-          # run leaves it absent so the next rebuild retries. Shared
-          # CARGO_TARGET_DIR keeps re-installs incremental. Never `exit`
-          # here: this runs inline in the HM activation script, and an
-          # exit would skip linkGeneration below.
-          if [ ! -f "$marker" ] || [ "$(cat "$marker" 2>/dev/null)" != "$rev" ]; then
-            mkdir -p "$(dirname "$marker")"
-            export PATH="${pluginEnv}:$PATH"
-            export CARGO_TARGET_DIR="$HOME/.cache/nixflakes/herdr-board-target"
-            nohup ${herdrPackage}/bin/herdr plugin install topher097/herdr-board --ref "$rev" --yes \
-              >"$log" 2>&1 \
-              && printf '%s\n' "$rev" >"$marker" &
-          fi
-        '';
-
-    # herdr's OpenCode integration (state reporting + session resume). The
-    # plugin files are generated from inside the herdr binary, so they
-    # always match the installed herdr version; vendoring them into nix
-    # would go stale on every herdr update. The install is idempotent and
-    # only writes small plugin files plus a cli.json registration, so run
-    # it on every activation when not already current.
-    home.activation.installHerdrOpencodeIntegration =
-      inputs.home-manager.lib.hm.dag.entryAfter [ "writeBoundary" ]
-        ''
-          if ! ${herdrPackage}/bin/herdr integration status 2>/dev/null \
-             | ${pkgs.gnugrep}/bin/grep -q "opencode: current"; then
-            ${herdrPackage}/bin/herdr integration install opencode
-          fi
         '';
 
     # Plugin versions are pinned in opencode.json, so the npm cache
