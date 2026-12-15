@@ -16,7 +16,9 @@
       "--operator=${username}"
       "--ssh"
       "--accept-routes"
-      "--exit-node=auto:any"
+      # NOTE: auto:any previously picked us-chi-wg-306 (dead endpoints, tx>0 rx=0)
+      # and blackholed all traffic; pinned to a verified-working node instead
+      "--exit-node=us-chi-wg-303.mullvad.ts.net"
       "--exit-node-allow-lan-access=true"
     ];
   };
@@ -58,7 +60,9 @@
   # home-manager.useGlobalPkgs = true;
   # home-manager.useUserPackages = true;
 
-  # Setup the magic DNS (100.100.100.100) and other DNS namespaces
-  networking.nameservers = [ "100.100.100.100" "8.8.8.8" "1.1.1.1" ];
+  # MagicDNS (100.100.100.100) is installed per-link by tailscale's accept-dns;
+  # hardcoding it in global resolved DNS made tailscale's forwarder SERVFAIL
+  # whenever the exit node was off (no upstream resolvers)
+  networking.nameservers = [ "8.8.8.8" "1.1.1.1" ];
   networking.search = [ "tail8dc3e.ts.net" ];   # Found in the DNS section on tailscale admin console
 }
