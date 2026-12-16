@@ -73,7 +73,12 @@ elif [ -n "$active_exit_id" ]; then
   icon=$'\uf023'
   label="${vpn_target_short}"
   vpn_line="VPN: ON via ${vpn_target} (online=${active_exit_online})"
-  if [ "$active_exit_is_mullvad" != "true" ]; then
+  if [ "$active_exit_online" != "true" ]; then
+    class="exit-dead"
+    icon=$'\uf00d'
+    label="${vpn_target_short} off"
+    vpn_line="VPN: exit node ${vpn_target} is OFFLINE"
+  elif [ "$active_exit_is_mullvad" != "true" ]; then
     class="degraded"
     icon=$'\uf071'
     label="TS non-Mullvad"

@@ -97,7 +97,11 @@
   background-color: #f9e2af;
 }
 #custom-tailscale-vpn.degraded {
+  background-color: #f9e2af;
+}
+#custom-tailscale-vpn.exit-dead {
   background-color: #f38ba8;
+  color: #313244;
 }
 #custom-tailscale-vpn.disconnected {
   background-color: #6c7086;
